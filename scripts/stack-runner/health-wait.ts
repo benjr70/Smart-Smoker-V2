@@ -27,7 +27,13 @@ export function healthTargets(config: StackConfig): HealthTarget[] {
   const { ports } = config;
   return [
     { name: 'backend', url: `http://localhost:${ports.backend}/api/health` },
+    // Readiness as well as liveness, keeping this preflight the mirror of the
+    // e2e suite's: only `/api/ready` reflects an app's dependency in its
+    // status code, so a stack whose Mongo is still connecting is a stack `up`
+    // would otherwise hand over as ready.
+    { name: 'backend-ready', url: `http://localhost:${ports.backend}/api/ready` },
     { name: 'device-service', url: `http://localhost:${ports.device}/api/health` },
+    { name: 'device-service-ready', url: `http://localhost:${ports.device}/api/ready` },
     { name: 'frontend', url: `http://localhost:${ports.frontend}/` },
     { name: 'smoker', url: `http://localhost:${ports.smoker}/` },
   ];

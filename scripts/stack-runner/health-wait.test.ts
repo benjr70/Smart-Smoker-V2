@@ -20,6 +20,23 @@ describe('healthTargets', () => {
     assert.equal(byName.get('frontend'), `http://localhost:${config.ports.frontend}/`);
     assert.equal(byName.get('smoker'), `http://localhost:${config.ports.smoker}/`);
   });
+
+  /**
+   * This file's docblock says it mirrors the e2e suite's wait-for-healthy, and
+   * the two preflights disagreeing is how a per-PR stack ends up booting
+   * without the gate the test suite has. Readiness is the half that matters
+   * most: it is the endpoint that reflects a dependency in its status code, so
+   * a stack whose Mongo is still connecting is only visible here.
+   */
+  it('gates on each Nest app readiness probe, as the e2e preflight does', () => {
+    const config = computeStackConfig(328);
+    const byName = new Map(healthTargets(config).map(t => [t.name, t.url]));
+    assert.equal(byName.get('backend-ready'), `http://localhost:${config.ports.backend}/api/ready`);
+    assert.equal(
+      byName.get('device-service-ready'),
+      `http://localhost:${config.ports.device}/api/ready`
+    );
+  });
 });
 
 describe('waitForHealthy', () => {
