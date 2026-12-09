@@ -1,9 +1,9 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { resolveCorsOrigins } from './cors-origins';
+import { setupSwagger } from './swagger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -19,13 +19,8 @@ async function bootstrap() {
     }),
   );
 
-  const config = new DocumentBuilder()
-    .setTitle('SmartSmokerAPI')
-    .setDescription('API for smart smoker v2')
-    .setVersion('1.0')
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+  // See `swagger.ts` for why the wiring lives there and not here.
+  setupSwagger(app);
   app.enableCors({
     // Deployed origins plus any CORS_EXTRA_ORIGINS (hermetic per-PR stacks
     // publish their UIs on remapped ports). See cors-origins.ts.
