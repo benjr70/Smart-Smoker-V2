@@ -109,10 +109,11 @@ const resolveFrom = (from: string, name: string): string | null => {
  *
  * Peer edges are followed too, and have to be: a peer is a package the tree
  * really holds and `npm ls` really prints, so a walk that skipped them would
- * be strictly smaller than npm's own — 22 packages smaller here — and an
- * unfixed lodash hoisted under one of them would leave the assertion below
- * green while `npm ls lodash` reported it. Only edges that resolve are taken,
- * so an unprovided optional peer is no more than an absence.
+ * be strictly smaller than npm's own — 22 packages smaller for the backend,
+ * 20 for the device service — and an unfixed lodash hoisted under one of them
+ * would leave the assertion below green while `npm ls lodash` reported it.
+ * Only edges that resolve are taken, so an unprovided optional peer is no
+ * more than an absence.
  */
 const reachableFrom = (app: string): Map<string, LockEntry> => {
   const found = new Map<string, LockEntry>();

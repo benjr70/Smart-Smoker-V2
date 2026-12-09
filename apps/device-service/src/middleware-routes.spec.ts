@@ -74,7 +74,10 @@ const asMounted = (path: string): string => `/${path.replace(/^\//, '')}`;
 
 describe("the device service's middleware paths", () => {
   it('are all paths Express 5 matches without rewriting them', () => {
-    const rejected = configuredPaths().filter((path) => {
+    const paths = configuredPaths();
+    expect(paths.length).toBeGreaterThan(0);
+
+    const rejected = paths.filter((path) => {
       try {
         pathToRegexp(path);
         return false;
@@ -90,12 +93,19 @@ describe("the device service's middleware paths", () => {
    * The catch-all the request logger is bound to still matches the set of URLs
    * Express 4's bare `*` matched, the root included — asked of the matcher by
    * handing it URLs, not by reading the literal back.
+   *
+   * Wildcards are counted across both halves of the configuration, not just
+   * the routed one: a wildcard added to `exclude` would otherwise never reach
+   * the URL probe below, and an exclusion that quietly matches everything is
+   * the way to turn the request log off without touching a single assertion.
    */
   it('logs every request, including one to the root', () => {
-    const wildcards = configuredRoutes().included.filter((path) =>
+    const { included, excluded } = configuredRoutes();
+    const wildcards = [...included, ...excluded].filter((path) =>
       path.includes('*'),
     );
     expect(wildcards).toHaveLength(1);
+    expect(included).toContain(wildcards[0]);
 
     const matches = match(asMounted(wildcards[0]));
 
