@@ -1435,6 +1435,19 @@ describe('smoke client — review aggregate', () => {
     });
   });
 
+  test('a cook with no readings on record does not ask for a log', async () => {
+    const backend = createFakeBackend({
+      smoke: { records: { 'smoke-1': { ...seededSmoke, tempsId: undefined } } },
+      temps: { records: { 'temps-1': sampleTemps } },
+    });
+    const client = createApiClient(backend);
+
+    const review = await client.smoke.getReview('smoke-1');
+
+    expect(backend.requests.map(request => request.path)).not.toContain('temps/undefined');
+    expect(review.temps).toEqual([]);
+  });
+
   test('a cook that never got a post-smoke, a profile or a rating asks for none of them', async () => {
     // A cook finished without filling in Post-Smoke or scoring it: the parent
     // carries no id for those children at all, which is a different thing from

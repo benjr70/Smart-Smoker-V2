@@ -1158,10 +1158,11 @@ export const createApiClient = (
       // asking for it costs no extra round trip's worth of waiting.
       const [described, temps] = await Promise.all([
         describeCook(transport, id, smoke),
-        transport
-          .get<TempData[]>(`temps/${smoke.tempsId}`)
-          .then(normalizeTemps)
-          .catch(() => defaultTemps),
+        readChild(
+          smoke.tempsId,
+          tempsId => transport.get<TempData[]>(`temps/${tempsId}`).then(normalizeTemps),
+          defaultTemps
+        ),
       ]);
       return { ...described, temps };
     },
