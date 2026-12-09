@@ -920,7 +920,11 @@ const describeCook = async (
   smoke: Smoke
 ): Promise<SmokeSummary> => {
   const [preSmoke, smokeProfile, postSmoke, rating, timeline] = await Promise.all([
-    transport.get<PreSmoke>(`presmoke/${smoke.preSmokeId}`).catch(() => defaultPreSmoke),
+    readChild(
+      smoke.preSmokeId,
+      preSmokeId => transport.get<PreSmoke>(`presmoke/${preSmokeId}`),
+      defaultPreSmoke
+    ),
     readChild(
       smoke.smokeProfileId,
       profileId => transport.get<SmokeProfile>(`smokeProfile/${profileId}`).then(normalizeProfile),

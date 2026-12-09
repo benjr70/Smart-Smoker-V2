@@ -1543,6 +1543,21 @@ describe('smoke client — a cook described without its readings', () => {
     expect(summary.rating.overallTaste).toBe(0);
   });
 
+  test('a cook with no pre-smoke id does not ask for one', async () => {
+    const backend = createFakeBackend({
+      smoke: { records: { 'smoke-1': { ...seededSmoke, preSmokeId: undefined } } },
+      preSmoke: {
+        records: { 'pre-1': { name: 'Brisket', meatType: 'Beef', weight: {}, steps: [] } },
+      },
+    });
+    const client = createApiClient(backend);
+
+    const summary = await client.smoke.getSummary('smoke-1');
+
+    expect(backend.requests.map(request => request.path)).not.toContain('presmoke/undefined');
+    expect(summary.preSmoke).toEqual({ weight: {}, steps: [] });
+  });
+
   test('a missing parent rejects with the typed ApiError', async () => {
     const client = createApiClient(createFakeBackend());
 
