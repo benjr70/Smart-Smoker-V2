@@ -889,6 +889,24 @@ const defaultRating: rating = {
 };
 
 /**
+ * One child of a cook, read by the id the cook carries — or its default,
+ * unasked, when the cook carries no id for it.
+ *
+ * A cook holds an id per child only once that child exists: finish a cook
+ * without filling in Post-Smoke and `postSmokeId` is simply absent. Reading
+ * such a child anyway builds the path `postSmoke/undefined`, which the backend
+ * rejects as a malformed id (400) — so the screen rendered its defaults while
+ * the browser console filled with errors about reads that were never going to
+ * answer. No id is not a failed read but nothing to read, and the two are
+ * answered the same way: the child's typed default.
+ */
+const readChild = async <T>(
+  id: string | null | undefined,
+  read: (childId: string) => Promise<T>,
+  fallback: T
+): Promise<T> => (id ? read(id).catch(() => fallback) : fallback);
+
+/**
  * A cook described from its record: the five children that say what was
  * planned, how it went and how it scored, read in parallel.
  *
@@ -903,12 +921,21 @@ const describeCook = async (
 ): Promise<SmokeSummary> => {
   const [preSmoke, smokeProfile, postSmoke, rating, timeline] = await Promise.all([
     transport.get<PreSmoke>(`presmoke/${smoke.preSmokeId}`).catch(() => defaultPreSmoke),
-    transport
-      .get<SmokeProfile>(`smokeProfile/${smoke.smokeProfileId}`)
-      .then(normalizeProfile)
-      .catch(() => defaultSmokeProfile),
-    transport.get<PostSmoke>(`postSmoke/${smoke.postSmokeId}`).catch(() => defaultPostSmoke),
-    transport.get<rating>(`ratings/${smoke.ratingId}`).catch(() => defaultRating),
+    readChild(
+      smoke.smokeProfileId,
+      profileId => transport.get<SmokeProfile>(`smokeProfile/${profileId}`).then(normalizeProfile),
+      defaultSmokeProfile
+    ),
+    readChild(
+      smoke.postSmokeId,
+      postSmokeId => transport.get<PostSmoke>(`postSmoke/${postSmokeId}`),
+      defaultPostSmoke
+    ),
+    readChild(
+      smoke.ratingId,
+      ratingId => transport.get<rating>(`ratings/${ratingId}`),
+      defaultRating
+    ),
     // The cook's timing rides along with the children: it is derived from the
     // same series the chart draws, and the detail screen shows both. An
     // unreachable timeline blanks those fields rather than failing the screen,

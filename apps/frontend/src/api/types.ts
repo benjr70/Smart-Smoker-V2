@@ -301,11 +301,18 @@ export interface State {
  */
 export interface Smoke {
   _id?: string;
-  preSmokeId: string;
-  tempsId: string;
-  postSmokeId: string;
-  smokeProfileId: string;
-  ratingId: string;
+  /**
+   * The five child ids, each optional because a cook holds one only once that
+   * child exists: a cook finished without Post-Smoke filled in, or never
+   * scored, carries no id for those pieces. Declaring them required said the
+   * opposite, and the review read believed it — asking the backend for
+   * `postSmoke/undefined` and logging the 400 it answered with.
+   */
+  preSmokeId?: string;
+  tempsId?: string;
+  postSmokeId?: string;
+  smokeProfileId?: string;
+  ratingId?: string;
   date: Date;
   status: number;
   /**

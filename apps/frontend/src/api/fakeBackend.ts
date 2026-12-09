@@ -163,6 +163,21 @@ export const NO_CURRENT_TIMELINE: StoredCurrentTimeline = {
 };
 
 /**
+ * The child a cook points at, or nothing when it points at none — a cook
+ * finished without Post-Smoke filled in, or never scored, carries no id for
+ * those pieces at all.
+ */
+const childOf = <T>(records: Record<string, T>, id: string | undefined): T | undefined =>
+  id ? records[id] : undefined;
+
+/** Remove the child a cook points at, if it points at one. */
+const deleteChild = <T>(records: Record<string, T>, id: string | undefined): void => {
+  if (id) {
+    delete records[id];
+  }
+};
+
+/**
  * The archive statistics, derived from the fixtures this fake already holds.
  *
  * Deliberately not a seeded field: the real `GET stats` is a projection of the
@@ -185,7 +200,7 @@ const deriveStats = (store: FakeStore): Stats => {
   }
 
   const joined = cooks.map(smoke => {
-    const preSmoke = store.preSmoke.records[smoke.preSmokeId];
+    const preSmoke = childOf(store.preSmoke.records, smoke.preSmokeId);
     const weight = Number((preSmoke?.weight as { weight?: number })?.weight ?? 0);
     const unit = String((preSmoke?.weight as { unit?: string })?.unit ?? 'LB').toUpperCase();
     const pounds = Number.isFinite(weight)
@@ -196,11 +211,11 @@ const deriveStats = (store: FakeStore): Stats => {
       date: smoke.date ? new Date(smoke.date) : null,
       name: preSmoke?.name ?? '',
       meatType: preSmoke?.meatType ?? '',
-      woodType: store.smokeProfile.records[smoke.smokeProfileId]?.woodType ?? '',
-      restMs: restMs(store.postSmoke.records[smoke.postSmokeId]?.restTime),
+      woodType: childOf(store.smokeProfile.records, smoke.smokeProfileId)?.woodType ?? '',
+      restMs: restMs(childOf(store.postSmoke.records, smoke.postSmokeId)?.restTime),
       pounds: preSmoke?.weight ? pounds : null,
       durationMs: (smoke._id ? store.timeline.records[smoke._id]?.durationMs : null) ?? null,
-      rating: store.ratings.records[smoke.ratingId],
+      rating: childOf(store.ratings.records, smoke.ratingId),
     };
   });
 
@@ -1055,11 +1070,11 @@ export const createFakeBackend = (seed: FakeBackendSeed = {}): FakeBackend => {
         // The cook's five children go first, then the cook — the backend's
         // ordering, mirrored so a delete here leaves the same store behind.
         // Absent child ids (legacy records) remove nothing and fail nothing.
-        delete store.preSmoke.records[record.preSmokeId];
-        delete store.smokeProfile.records[record.smokeProfileId];
-        delete store.temps.records[record.tempsId];
-        delete store.postSmoke.records[record.postSmokeId];
-        delete store.ratings.records[record.ratingId];
+        deleteChild(store.preSmoke.records, record.preSmokeId);
+        deleteChild(store.smokeProfile.records, record.smokeProfileId);
+        deleteChild(store.temps.records, record.tempsId);
+        deleteChild(store.postSmoke.records, record.postSmokeId);
+        deleteChild(store.ratings.records, record.ratingId);
         delete store.smoke.records[id];
         // History is a derived read-model on the real backend, so deleting a
         // smoke removes its history row too; mirror that here so the delete is

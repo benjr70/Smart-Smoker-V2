@@ -1435,6 +1435,50 @@ describe('smoke client — review aggregate', () => {
     });
   });
 
+  test('a cook that never got a post-smoke, a profile or a rating asks for none of them', async () => {
+    // A cook finished without filling in Post-Smoke or scoring it: the parent
+    // carries no id for those children at all, which is a different thing from
+    // an id whose record is gone.
+    const backend = createFakeBackend({
+      smoke: {
+        records: {
+          'smoke-1': {
+            ...seededSmoke,
+            postSmokeId: undefined,
+            smokeProfileId: undefined,
+            ratingId: undefined,
+          },
+        },
+      },
+    });
+    const client = createApiClient(backend);
+
+    const review = await client.smoke.getReview('smoke-1');
+
+    // An id-less child read is a 400 on the deployed backend — a console error
+    // on a screen that renders perfectly well, which is the whole defect.
+    expect(
+      backend.requests.map(request => request.path).filter(path => /undefined/.test(path))
+    ).toEqual([]);
+    // And each of them still shows its default values, as it did before.
+    expect(review.postSmoke).toEqual({ restTime: '', steps: [] });
+    expect(review.smokeProfile).toEqual({
+      chamberName: '',
+      probe1Name: '',
+      probe2Name: '',
+      probe3Name: '',
+      notes: '',
+      woodType: '',
+    });
+    expect(review.rating).toEqual({
+      smokeFlavor: 0,
+      seasoning: 0,
+      tenderness: 0,
+      overallTaste: 0,
+      notes: '',
+    });
+  });
+
   test('a missing parent rejects with the typed ApiError', async () => {
     const backend = createFakeBackend();
     const client = createApiClient(backend);
