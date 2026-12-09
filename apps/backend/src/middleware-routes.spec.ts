@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Type } from '@nestjs/common';
 import { RouteInfo } from '@nestjs/common/interfaces';
-import { pathToRegexp } from 'path-to-regexp';
+import { match, pathToRegexp } from 'path-to-regexp';
 import { AppModule } from './app.module';
 
 /**
@@ -32,37 +32,52 @@ import { AppModule } from './app.module';
 type Route = string | Type<unknown> | RouteInfo;
 
 /**
- * Every path `AppModule.configure` binds middleware to, included or excluded.
+ * Every path `AppModule.configure` binds middleware to, split the way the
+ * consumer took them: the ones routed to and the ones kept out.
  *
  * A controller class handed to `forRoutes` names no path of its own — Nest
  * reads its prefix off the decorator — so there is nothing to check about one
  * and they are dropped.
  */
-const configuredPaths = (): string[] => {
-  const paths: string[] = [];
-  const record = (routes: Route[]): void => {
+const configuredRoutes = (): { included: string[]; excluded: string[] } => {
+  const included: string[] = [];
+  const excluded: string[] = [];
+  const record = (into: string[], routes: Route[]): void => {
     routes.forEach((route) => {
       if (typeof route === 'string') {
-        paths.push(route);
+        into.push(route);
       } else if (typeof route === 'object') {
-        paths.push(route.path);
+        into.push(route.path);
       }
     });
   };
   const consumer = {
     apply: () => consumer,
     exclude: (...routes: Route[]) => {
-      record(routes);
+      record(excluded, routes);
       return consumer;
     },
     forRoutes: (...routes: Route[]) => {
-      record(routes);
+      record(included, routes);
       return consumer;
     },
   };
   new AppModule().configure(consumer as unknown as MiddlewareConsumer);
-  return paths;
+  return { included, excluded };
 };
+
+/** Every configured path, included or excluded. */
+const configuredPaths = (): string[] => {
+  const { included, excluded } = configuredRoutes();
+  return [...included, ...excluded];
+};
+
+/**
+ * A configured path as the router receives it. Nest mounts middleware paths
+ * under a leading slash, and that slash changes what the matcher accepts: `*splat`
+ * on its own matches `/`, `/*splat` does not.
+ */
+const asMounted = (path: string): string => `/${path.replace(/^\//, '')}`;
 
 describe("the backend's middleware paths", () => {
   it('are all paths Express 5 matches without rewriting them', () => {
@@ -79,11 +94,31 @@ describe("the backend's middleware paths", () => {
   });
 
   /**
-   * The catch-all the request logger is bound to still matches the bare paths
-   * it used to. `*splat` on its own does not match `/`, so the braced form is
-   * the one that keeps a request to the root logged, as Express 4 did.
+   * The catch-all the request logger is bound to still matches the set of URLs
+   * Express 4's bare `*` matched, the root included — asked of the matcher by
+   * handing it URLs, not by reading the literal back.
    */
   it('logs every request, including one to the root', () => {
-    expect(configuredPaths()).toContain('{*splat}');
+    const wildcards = configuredRoutes().included.filter((path) =>
+      path.includes('*'),
+    );
+    expect(wildcards).toHaveLength(1);
+
+    const matches = match(asMounted(wildcards[0]));
+
+    ['/', '/api', '/api/health', '/api/timeline/current', '/a/b/c'].forEach(
+      (url) => {
+        expect(matches(url)).toBeTruthy();
+      },
+    );
+  });
+
+  /**
+   * Why the catch-all is braced. Mounted, `/*splat` misses the root — the one
+   * request Express 4's `*` matched that the unbraced Express 5 spelling drops.
+   */
+  it('needs the braces to keep the root', () => {
+    expect(match('/*splat')('/')).toBeFalsy();
+    expect(match('/{*splat}')('/')).toBeTruthy();
   });
 });
