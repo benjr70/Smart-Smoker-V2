@@ -166,8 +166,9 @@ npmrc_effective() {
         tr -d '\r' |
         sed -E 's/[[:space:]]+$//'
 }
-# The tree only resolves with peer edges ignored (backend pins @nestjs/core 8
-# next to @nestjs/websockets 9). Carrying `--legacy-peer-deps` on each call site
+# The tree only resolves with peer edges ignored (@material-ui/core 5.0.0-beta.5,
+# via @material-ui/data-grid, peers react ^17 against the hoisted react 18).
+# Carrying `--legacy-peer-deps` on each call site
 # leaves it invisible to any tool that runs npm itself — Dependabot runs
 # `npm install --force --package-lock-only`, and without this file it ships a
 # lockfile whose dev/devOptional flags the next `npm run bootstrap` flips back.
