@@ -25,6 +25,11 @@ export function defaultHealthTargets(env: NodeJS.ProcessEnv = process.env): Heal
   const u = resolveUrls(env);
   return [
     { name: 'backend', url: `${u.backend}/api/health` },
+    // Readiness as well as liveness: `/api/ready` is the only probe that
+    // reports the Mongo connection, and it is the one endpoint that writes its
+    // own response through `@Res()` — the Express surface a platform bump can
+    // break while `/api/health` still answers.
+    { name: 'backend-ready', url: `${u.backend}/api/ready` },
     { name: 'device-service', url: `${u.device}/api/health` },
     { name: 'frontend', url: `${u.frontend}/` },
     { name: 'smoker', url: `${u.smoker}/` },

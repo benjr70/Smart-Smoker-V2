@@ -106,6 +106,13 @@ const resolveFrom = (from: string, name: string): string | null => {
  * Dev dependencies count at the app itself and nowhere below it, which is what
  * `npm ls` reports and what an installed tree actually holds: the app's own
  * tooling is installed, a dependency's tooling is not.
+ *
+ * Peer edges are followed too, and have to be: a peer is a package the tree
+ * really holds and `npm ls` really prints, so a walk that skipped them would
+ * be strictly smaller than npm's own — 22 packages smaller here — and an
+ * unfixed lodash hoisted under one of them would leave the assertion below
+ * green while `npm ls lodash` reported it. Only edges that resolve are taken,
+ * so an unprovided optional peer is no more than an absence.
  */
 const reachableFrom = (app: string): Map<string, LockEntry> => {
   const found = new Map<string, LockEntry>();
@@ -121,6 +128,7 @@ const reachableFrom = (app: string): Map<string, LockEntry> => {
     const names = [
       ...Object.keys(entry.dependencies ?? {}),
       ...Object.keys(entry.optionalDependencies ?? {}),
+      ...Object.keys(entry.peerDependencies ?? {}),
       ...(withDev ? Object.keys(entry.devDependencies ?? {}) : []),
     ];
     names.forEach((name) => {
@@ -180,6 +188,8 @@ describe('the Nest platform both apps are installed against', () => {
        * installs, typechecks, tests green and then dies on boot.
        */
       it('satisfies every @nestjs peer range in its tree', () => {
+        expect(reachableFrom(app).size).toBeGreaterThan(0);
+
         const unsatisfied: string[] = [];
         reachableFrom(app).forEach((entry, key) => {
           if (!nameOf(key).startsWith('@nestjs/')) {
@@ -216,6 +226,8 @@ describe('the Nest platform both apps are installed against', () => {
        * them.
        */
       it(`reaches no lodash below ${FIXED_LODASH}`, () => {
+        expect(reachableFrom(app).size).toBeGreaterThan(0);
+
         const stale: string[] = [];
         reachableFrom(app).forEach((entry, key) => {
           if (
@@ -246,6 +258,8 @@ describe('the Nest platform both apps are installed against', () => {
        * higher floor within the 20 line, and only satisfaction sees that.
        */
       it('declares a Node floor its framework accepts', () => {
+        expect(reachableFrom(app).size).toBeGreaterThan(0);
+
         const floor = manifest.engines?.node;
         expect(floor).toBeDefined();
 

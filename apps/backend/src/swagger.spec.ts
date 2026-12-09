@@ -57,6 +57,22 @@ describe('the API documentation', () => {
     expect(response.text).toContain('swagger-ui');
   });
 
+  /**
+   * The UI's own assets, which `@nestjs/swagger` 11 mounts itself from the
+   * `swagger-ui-dist` it bundles — the job the dropped `swagger-ui-express`
+   * used to do. The page's HTML can arrive while its bundle 404s, and what a
+   * browser then renders is a blank shell, so the page is not evidence on its
+   * own.
+   */
+  it('serves the UI assets it mounts for itself', async () => {
+    const bundle = await request(app.getHttpServer()).get(
+      `/${SWAGGER_PATH}/swagger-ui-bundle.js`,
+    );
+
+    expect(bundle.status).toBe(200);
+    expect(bundle.text).toContain('swagger-ui');
+  });
+
   /** The document itself, under the path Swagger derives from the UI's. */
   it('serves the OpenAPI document beside it', async () => {
     const response = await request(app.getHttpServer()).get(
