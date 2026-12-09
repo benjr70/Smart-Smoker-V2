@@ -35,7 +35,14 @@ export abstract class BaseService<TDoc> {
     const created = new this.model(dto as TDoc);
     const saved = await created.save();
     await this.afterWrite();
-    return saved;
+    // Mongoose 8 types a saved document as `HydratedDocument<TDoc>`, and with
+    // `TDoc` an unconstrained parameter it resolves that type's document half
+    // to `Required<{ _id: unknown }>` — losing the `TDoc` half TypeScript
+    // would otherwise see straight through. The returned document carries
+    // every field of the schema, which is what `TDoc` names; `getAll` and
+    // `getById` below hand back documents of exactly this shape without a
+    // narrowing, because a `Query`'s result type keeps `TDoc` intact.
+    return saved as TDoc;
   }
 
   async getAll(): Promise<TDoc[]> {
