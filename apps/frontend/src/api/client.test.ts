@@ -1435,6 +1435,24 @@ describe('smoke client — review aggregate', () => {
     });
   });
 
+  test('a cook whose rating id is empty does not read the current rating instead', async () => {
+    // An empty id is the one absence that would not 400: `ratings/` is the
+    // route that serves whatever the cook in progress is scored, so a review of
+    // a stored cook would quietly show another cook's rating.
+    const backend = createFakeBackend({
+      smoke: { records: { 'smoke-1': { ...seededSmoke, ratingId: '' } } },
+      ratings: {
+        current: { smokeFlavor: 1, seasoning: 1, tenderness: 1, overallTaste: 1, notes: 'other' },
+      },
+    });
+    const client = createApiClient(backend);
+
+    const review = await client.smoke.getReview('smoke-1');
+
+    expect(backend.requests.map(request => request.path)).not.toContain('ratings/');
+    expect(review.rating.overallTaste).toBe(0);
+  });
+
   test('a cook with no readings on record does not ask for a log', async () => {
     const backend = createFakeBackend({
       smoke: { records: { 'smoke-1': { ...seededSmoke, tempsId: undefined } } },
