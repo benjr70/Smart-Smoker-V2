@@ -106,5 +106,8 @@
         "statements": 75
       }
     }
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

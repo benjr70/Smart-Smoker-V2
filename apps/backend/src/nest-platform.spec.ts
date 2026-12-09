@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { satisfies } from 'semver';
+import { minVersion, satisfies } from 'semver';
 
 /**
  * The framework both Nest apps are installed against, as a contract.
@@ -30,6 +30,7 @@ interface LockEntry {
   optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+  engines?: Record<string, string>;
 }
 
 const lock: { packages: Record<string, LockEntry> } = JSON.parse(
@@ -226,6 +227,45 @@ describe('the Nest platform both apps are installed against', () => {
         });
 
         expect(stale).toEqual([]);
+      });
+
+      /**
+       * The app admits no Node its framework refuses.
+       *
+       * NestJS 11 raised the floor — `@nestjs/core` to `>= 20`, the CLI that
+       * builds `dist/` to `>= 20.11` — and nothing in this repo would have
+       * said so: the apps declared no `engines` at all, so the floor lived
+       * only inside the base images and the `setup-node` steps that happen to
+       * name a version. Declared here and checked against the installed
+       * packages, so the next framework bump that raises it fails a spec
+       * instead of a container.
+       *
+       * Checked as "the lowest Node this app admits is one every installed
+       * `@nestjs` package accepts" rather than by comparing floors: a range
+       * like `^18.19.1 || ^20.11.1 || >=22.0.0` has a low minimum and a much
+       * higher floor within the 20 line, and only satisfaction sees that.
+       */
+      it('declares a Node floor its framework accepts', () => {
+        const floor = manifest.engines?.node;
+        expect(floor).toBeDefined();
+
+        const lowest = minVersion(floor);
+        const refused: string[] = [];
+        reachableFrom(app).forEach((entry, key) => {
+          const required = entry.engines?.node;
+          if (!nameOf(key).startsWith('@nestjs/') || !required) {
+            return;
+          }
+          if (!satisfies(lowest, required)) {
+            refused.push(
+              `${nameOf(key)}@${
+                entry.version
+              } needs node ${required}, this app admits ${lowest.version}`,
+            );
+          }
+        });
+
+        expect(refused).toEqual([]);
       });
     });
   });
