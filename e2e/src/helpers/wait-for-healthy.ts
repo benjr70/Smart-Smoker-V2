@@ -25,7 +25,15 @@ export function defaultHealthTargets(env: NodeJS.ProcessEnv = process.env): Heal
   const u = resolveUrls(env);
   return [
     { name: 'backend', url: `${u.backend}/api/health` },
+    // Readiness as well as liveness, for both Nest apps. `/api/health` names
+    // its dependency too, but only `/api/ready` reflects it in the *status
+    // code*, which is what makes it gate-able; and both readiness endpoints
+    // are the only two in either app that write their own response through
+    // `@Res()` — the Express surface a platform bump can break while
+    // `/api/health` still answers.
+    { name: 'backend-ready', url: `${u.backend}/api/ready` },
     { name: 'device-service', url: `${u.device}/api/health` },
+    { name: 'device-service-ready', url: `${u.device}/api/ready` },
     { name: 'frontend', url: `${u.frontend}/` },
     { name: 'smoker', url: `${u.smoker}/` },
   ];

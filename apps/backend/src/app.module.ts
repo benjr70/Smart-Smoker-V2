@@ -91,7 +91,10 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply(LoggerMiddleware)
-      .forRoutes({ path: '*', method: RequestMethod.ALL });
+      // `{*splat}` is the Express 5 spelling of Express 4's bare `*`: a named
+      // wildcard, braced so it still matches a request to the root. NestJS 11
+      // would rewrite `*` for us and warn; see `middleware-routes.spec.ts`.
+      .forRoutes({ path: '{*splat}', method: RequestMethod.ALL });
     // The lazy auto-stop trigger: a cook nobody ended is ended before the
     // timeline that would still call it running is derived. Bound here rather
     // than called from the timeline itself — see `StaleCookMiddleware`.

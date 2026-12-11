@@ -112,7 +112,7 @@ describe('AppModule', () => {
       appModule.configure(mockConsumer as any);
 
       expect(mockConsumer.forRoutes).toHaveBeenCalledWith({
-        path: '*',
+        path: '{*splat}',
         method: RequestMethod.ALL,
       });
     });
