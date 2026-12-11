@@ -407,12 +407,23 @@ export const fakeModel = (docs: FakeDoc[]) => ({
    *
    * `null` when nothing matched, as Mongo answers it: the condition is the
    * guard, so a caller reads "nothing to flip" off the absence.
+   *
+   * An update pipeline — an array of stages, how a flip is computed in the
+   * store — is refused unless the caller opts in with `updatePipeline`, as
+   * Mongoose does from version 9 on. Without this the fake accepts a pipeline
+   * the real driver throws on, and the unit suite stays green while every
+   * Start Smoking against a real database answers 500.
    */
   findOneAndUpdate(
     filter: FakeDoc,
     update: FakeDoc | FakeDoc[],
-    options: { new?: boolean } = {},
+    options: { new?: boolean; updatePipeline?: boolean } = {},
   ) {
+    if (Array.isArray(update) && !options.updatePipeline) {
+      throw new Error(
+        'Cannot pass an array to query updates unless the `updatePipeline` option is set.',
+      );
+    }
     const target = docs.find((doc) => matches(doc, filter));
     // Taken before the write, because that is what Mongo answers unless the
     // caller asks for the document as it now stands.

@@ -323,7 +323,9 @@ export class ActiveCookService implements ActiveCookTransitions, OnModuleInit {
         // that used to send readings into no series at all.
         { smokeId: { $nin: ['', null] } },
         [{ $set: { smoking: { $not: ['$smoking'] } } }],
-        { new: true },
+        // The flip is an update pipeline, which Mongoose refuses unless asked
+        // for it by name from version 9 on.
+        { new: true, updatePipeline: true },
       )
       .exec();
     if (!flipped) {
