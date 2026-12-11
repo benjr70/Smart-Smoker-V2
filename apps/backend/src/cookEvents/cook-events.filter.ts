@@ -1,4 +1,4 @@
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 import { CookEventDocument } from './cook-events.schema';
 
 /**
@@ -14,4 +14,4 @@ import { CookEventDocument } from './cook-events.schema';
  */
 export const cookEventsOfSmoke = (
   smokeId: string,
-): FilterQuery<CookEventDocument> => ({ smokeId });
+): QueryFilter<CookEventDocument> => ({ smokeId });

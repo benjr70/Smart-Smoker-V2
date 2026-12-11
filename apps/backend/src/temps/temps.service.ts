@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { BaseService } from '../common/base.service';
 import { childIdOf, CookSnapshot } from '../activeCook/active-cook';
 import { ActiveCookService } from '../activeCook/active-cook.service';
@@ -50,7 +50,7 @@ export const CLOCK_SKEW_TOLERANCE_MS = 15 * 60 * 1000;
  */
 const cookWindow = (
   smoke: Pick<SmokeDocument, 'startedAt' | 'finishedAt'> | null,
-): FilterQuery<TempDocument> => {
+): QueryFilter<TempDocument> => {
   const range: { $gte?: Date; $lte?: Date } = {};
   if (smoke?.startedAt) {
     range.$gte = new Date(smoke.startedAt.getTime() - CLOCK_SKEW_TOLERANCE_MS);
@@ -245,7 +245,7 @@ export class TempsService extends BaseService<TempDocument> {
   /** One stored series, oldest first, under an optional extra condition. */
   private async series(
     id: string,
-    window: FilterQuery<TempDocument> = {},
+    window: QueryFilter<TempDocument> = {},
   ): Promise<Temp[]> {
     return this.model
       .find({ tempsId: id, ...window })

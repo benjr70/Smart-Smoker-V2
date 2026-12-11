@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 
 import { MIN_AUTO_STOP_IDLE_MS } from '../appSettings/auto-stop-threshold';
 import { asBulkWrite, BulkStamp } from '../common/bulk-stamp';
@@ -22,7 +22,7 @@ import { TempDocument } from './temps.schema';
  * `$in: [null, '']` is the pair of ways it can be missing: the field absent
  * altogether, which is how the orphans were written, and present but empty.
  */
-const ORPHANED_HEAD_FILTER: FilterQuery<TempDocument> = {
+const ORPHANED_HEAD_FILTER: QueryFilter<TempDocument> = {
   tempsId: { $in: [null, ''] },
 };
 

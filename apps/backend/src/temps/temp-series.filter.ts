@@ -1,4 +1,4 @@
-import { FilterQuery, Types } from 'mongoose';
+import { QueryFilter, Types } from 'mongoose';
 
 import { TempDocument } from './temps.schema';
 
@@ -23,7 +23,7 @@ import { TempDocument } from './temps.schema';
  */
 export const tempSeriesFilter = (
   tempsId: string,
-): FilterQuery<TempDocument> => {
+): QueryFilter<TempDocument> => {
   if (!Types.ObjectId.isValid(tempsId)) {
     return { tempsId };
   }
