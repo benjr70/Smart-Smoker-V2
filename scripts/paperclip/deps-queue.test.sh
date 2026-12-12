@@ -119,6 +119,15 @@ check "assigned to the Developer, todo, low" 'created "$d" | jq -e ".assigneeAge
 check "names the branch" 'created "$d" | jq -e ".description | contains(\"dependabot/npm_and_yarn/pkg-756\")" >/dev/null'
 check "report says queued" 'out "$d" | grep -q "queued .*SMA-99 .*PR #756"'
 
+echo "a QA child task carrying the Source line does not hide a cancelled deps task"
+d="$(make_env)"; pr "$d" 756 clean; task "$d" 756 SMA-10 cancelled
+jq --arg p "${PROJECT}" --arg repo "${REPO}" '. + [{id: "t-qa", identifier: "SMA-11", status: "done", projectId: $p,
+    parentId: "t-756", createdAt: "2026-11-19",
+    description: ("Source: https://github.com/" + $repo + "/pull/756\n\nqa")}]' "$d/list.json" > "$d/list.tmp" && mv "$d/list.tmp" "$d/list.json"
+run_script "$d"
+check "exit 0" '[ "$(cat "$d/rc")" = 0 ]' "$(cat "$d/err.txt")"
+check "PR #756 is queued again" 'created "$d" | jq -e ".title | startswith(\"Deps: PR #756 — \")" >/dev/null'
+
 echo "ignores what is not a ready Dependabot PR"
 d="$(make_env)"
 pr "$d" 700 clean benjr70 feat/x

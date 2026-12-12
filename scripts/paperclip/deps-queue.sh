@@ -122,7 +122,8 @@ finish() {
 
 # PR number → task fields, for every task whose first description line is
 # `Source: https://github.com/<repo>/pull/<n>`. A PR can have several tasks
-# over time (a cancelled one, then a fresh one); the newest wins.
+# over time (a cancelled one, then a fresh one); the newest wins. Child tasks
+# are ignored: a QA child that copies the Source line is not the PR's task.
 declare -A TASK_ID TASK_IDENT TASK_STATUS
 
 load_tasks() {
@@ -134,7 +135,7 @@ load_tasks() {
         TASK_IDENT["${number}"]="${ident}"
         TASK_STATUS["${number}"]="${status}"
     done < <(jq -r --arg p "${PAPERCLIP_PROJECT_ID}" --arg repo "${GITHUB_REPO}" '
-        [ .[] | select(.projectId == $p) ] | sort_by(.createdAt // "") | .[]
+        [ .[] | select(.projectId == $p) | select(.parentId == null) ] | sort_by(.createdAt // "") | .[]
         | ((.description // "") | split("\n")[0]
             | [match("^Source: https://github.com/" + $repo + "/pull/([0-9]+)\\s*$")?.captures[0].string][0]
           ) as $n
