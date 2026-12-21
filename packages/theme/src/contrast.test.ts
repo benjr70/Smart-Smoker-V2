@@ -38,6 +38,14 @@ const surfacesOf = (tokens: PaletteTokens): [string, string][] => [
   ['the navigation bar', tokens.navigation],
 ];
 
+/** The four data lines of a palette's chart, without its furniture. */
+const chartLinesOf = (tokens: PaletteTokens): string[] => [
+  tokens.chart.chamber,
+  tokens.chart.probe1,
+  tokens.chart.probe2,
+  tokens.chart.probe3,
+];
+
 const palettes: [string, PaletteTokens][] = [
   ['the light scheme', carbonLight],
   ['the dark scheme', carbonDark],
@@ -85,6 +93,18 @@ describe.each(palettes)('%s', (_scheme, tokens) => {
     const probes = Object.values(tokens.probes);
 
     expect(new Set(probes).size).toBe(probes.length);
+  });
+
+  /**
+   * The chart's four line colours are what the smoke step's rows are named and
+   * read in, so that a reading and its curve are one colour. That makes them
+   * text as well as lines, and text on a card has to be legible: they are only
+   * ever set large and bold there, which is the threshold they are held to.
+   */
+  it.each(surfacesOf(tokens))('reads every chart line colour against %s', (_surface, surface) => {
+    chartLinesOf(tokens).forEach(line =>
+      expect(contrast(line, surface)).toBeGreaterThanOrEqual(READABLE_LARGE_TEXT)
+    );
   });
 });
 

@@ -4,9 +4,11 @@
  * the tokens: the panel it is drawn on, the gridlines and labels that frame it,
  * and one colour per reading it plots.
  *
- * These are chart furniture, not the readings text the `probes` tokens colour,
- * and they are read against the chart's own panel rather than against a card —
- * which is what the assertions below hold each palette to.
+ * The furniture is the chart's own and is read against its panel rather than
+ * against a card, which is what the assertions below hold each palette to. The
+ * four line colours are also what a reading drawn above the plot is written in,
+ * so that the number and its curve match; the contrast suite is where they are
+ * held to being legible as text on a card as well.
  */
 import { ChartTokens, PaletteTokens, carbonDark, carbonLight } from './tokens';
 

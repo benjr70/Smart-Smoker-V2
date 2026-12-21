@@ -781,8 +781,8 @@ describe('the serve plan on the step', () => {
 });
 
 describe('the temperature rows', () => {
-  /** Each channel, and the probe colour it is identified by. */
-  const channels: [string, keyof typeof probeColours][] = [
+  /** Each channel, and the chart line colour its row is identified by. */
+  const channels: [string, keyof typeof chartColours][] = [
     ['chamber', 'chamber'],
     ['probe1', 'probe1'],
     ['probe2', 'probe2'],
@@ -804,12 +804,14 @@ describe('the temperature rows', () => {
       const row = await screen.findByTestId(`smoke-${channel}-row`);
       // The dot and the name carry the same colour, because between them they
       // are the one thing that says which probe this row is: a dot in one
-      // colour beside a name in another would identify two probes.
+      // colour beside a name in another would identify two probes. That colour
+      // is the one the chart below strokes this reading's line in, so the row
+      // and the curve are read as one.
       expect(within(row).getByTestId(`smoke-${channel}-dot`)).toHaveStyle({
-        backgroundColor: probeColours[channel],
+        backgroundColor: chartColours[channel],
       });
       expect(within(row).getByTestId(`smoke-${channel}-name-input`)).toHaveStyle({
-        color: probeColours[channel],
+        color: chartColours[channel],
       });
     }
   );
