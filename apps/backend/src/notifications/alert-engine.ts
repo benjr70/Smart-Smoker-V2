@@ -457,11 +457,7 @@ const evaluateFallingTemperature = (
   ) {
     return {
       notifications: [],
-      state: {
-        ...state,
-        chamberFallingSince: since,
-        chamberFallingAlertSent: state.chamberFallingAlertSent,
-      },
+      state: { ...state, chamberFallingSince: since },
     };
   }
 
