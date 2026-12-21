@@ -28,6 +28,7 @@ export type {
   CompletionState,
   CookEvent,
   CurrentSmokeTimeline,
+  FallingTemperatureAlertSettings,
   HeadsUpAlertSettings,
   MeatStat,
   NotificationSettings,

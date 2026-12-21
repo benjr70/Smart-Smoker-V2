@@ -132,6 +132,22 @@ export interface ProbeTargetEntry {
   name: string;
 }
 
+/**
+ * The Falling Temperature alert: told when the chamber starts a sustained
+ * downward trend, before it has dropped far enough to trip the Temperature
+ * Alert's low bound.
+ *
+ * A block of its own beside the chamber range rather than two more fields on it:
+ * the two are switched on and off independently, and neither silences the other.
+ */
+export interface FallingTemperatureAlertSettings {
+  enabled: boolean;
+  /** How many °F the chamber must have fallen. */
+  dropDegrees: number;
+  /** The span that fall is measured over, in minutes. */
+  overMinutes: number;
+}
+
 /** Where a probe's target came from: shipped, seeded from a preset, or typed. */
 export type TargetSource = 'default' | 'preset' | 'user';
 
@@ -198,6 +214,7 @@ export interface HeadsUpAlertSettings {
  */
 export interface NotificationSettings {
   chamber: ChamberAlertSettings;
+  fallingTemperature: FallingTemperatureAlertSettings;
   probeTarget: ProbeTargetAlertSettings;
   smokeComplete: SmokeCompleteAlertSettings;
   headsUp: HeadsUpAlertSettings;
@@ -268,6 +285,7 @@ export interface ServePlanSettings {
  */
 export interface ApplicationSettings {
   chamber: ChamberAlertSettings;
+  fallingTemperature: FallingTemperatureAlertSettings;
   probeTarget: ProbeTargetAlertSettings;
   smokeComplete: SmokeCompleteAlertSettings;
   headsUp: HeadsUpAlertSettings;
