@@ -1784,6 +1784,35 @@ export class FrontendApp {
     await expect(this.chamberHigh).toHaveValue(String(range.high));
   }
 
+  private get fallingDrop(): Locator {
+    return this.page.getByTestId('settings-falling-drop');
+  }
+
+  private get fallingOver(): Locator {
+    return this.page.getByTestId('settings-falling-over');
+  }
+
+  /**
+   * Type a falling-chamber sensitivity in Settings (persisted when the tab
+   * unmounts). Both fields exist only while the Falling Temperature alert is
+   * switched on, which is what the fixture seeds.
+   */
+  async setFallingSensitivity(sensitivity: {
+    dropDegrees: number;
+    overMinutes: number;
+  }): Promise<void> {
+    await this.fallingDrop.fill(String(sensitivity.dropDegrees));
+    await this.fallingOver.fill(String(sensitivity.overMinutes));
+  }
+
+  async expectFallingSensitivity(sensitivity: {
+    dropDegrees: number;
+    overMinutes: number;
+  }): Promise<void> {
+    await expect(this.fallingDrop).toHaveValue(String(sensitivity.dropDegrees));
+    await expect(this.fallingOver).toHaveValue(String(sensitivity.overMinutes));
+  }
+
   /** Choose how the app looks, from the Appearance card in Settings. */
   async chooseAppearance(option: AppearanceOption): Promise<void> {
     await this.page.getByRole('button', { name: option, exact: true }).click();

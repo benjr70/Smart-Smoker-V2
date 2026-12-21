@@ -40,3 +40,38 @@ test(
     }
   }
 );
+
+/**
+ * The same persistence, for the Falling Temperature alert's own two fields. It
+ * is the one alert whose settings are refused by the backend when they are out
+ * of bounds, so "the page saved what it showed" is worth proving against a real
+ * backend rather than a fake.
+ */
+test(
+  'settings: a changed falling-temperature sensitivity persists across reload',
+  { tag: '@deployed' },
+  async ({ page }) => {
+    const fixture = new BackendFixture();
+    const seeded = await fixture.seedFallingTemperature({ dropDegrees: 15, overMinutes: 20 });
+    const changed = { dropDegrees: seeded.dropDegrees + 5, overMinutes: seeded.overMinutes + 10 };
+
+    const frontend = new FrontendApp(page);
+    try {
+      await frontend.goto();
+
+      await frontend.openSettings();
+      await frontend.expectFallingSensitivity(seeded);
+
+      await frontend.setFallingSensitivity(changed);
+      await frontend.expectFallingSensitivity(changed);
+      // Leaving Settings unmounts the card, which is what persists the change.
+      await frontend.leaveSettings();
+
+      await frontend.reload();
+      await frontend.openSettings();
+      await frontend.expectFallingSensitivity(changed);
+    } finally {
+      await fixture.cleanup();
+    }
+  }
+);

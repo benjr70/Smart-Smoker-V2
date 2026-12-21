@@ -148,7 +148,8 @@ const fallingOff = (
 /** The same alert, switched on. */
 const fallingOn = (
   overrides: Partial<FallingTemperatureAlertSettings> = {},
-): FallingTemperatureAlertSettings => fallingOff({ enabled: true, ...overrides });
+): FallingTemperatureAlertSettings =>
+  fallingOff({ enabled: true, ...overrides });
 
 /**
  * Feed a cook's chamber to the engine with only the Falling Temperature alert
@@ -170,7 +171,9 @@ const runFalling = (
     fallingTemperature: (minutes) =>
       fallingOn({
         ...options.fallingTemperature,
-        ...(options.switchedOffFor?.includes(minutes) ? { enabled: false } : {}),
+        ...(options.switchedOffFor?.includes(minutes)
+          ? { enabled: false }
+          : {}),
       }),
     state: options.state,
   });
