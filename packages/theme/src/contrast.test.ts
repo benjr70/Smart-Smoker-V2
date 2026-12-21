@@ -38,6 +38,14 @@ const surfacesOf = (tokens: PaletteTokens): [string, string][] => [
   ['the navigation bar', tokens.navigation],
 ];
 
+/** The four data lines of a palette's chart, without its furniture. */
+const chartLinesOf = (tokens: PaletteTokens): string[] => [
+  tokens.chart.chamber,
+  tokens.chart.probe1,
+  tokens.chart.probe2,
+  tokens.chart.probe3,
+];
+
 const palettes: [string, PaletteTokens][] = [
   ['the light scheme', carbonLight],
   ['the dark scheme', carbonDark],
@@ -67,12 +75,12 @@ describe.each(palettes)('%s', (_scheme, tokens) => {
   });
 
   /**
-   * Each temperature reading is named and read in the colour of its own probe.
-   * Those are readings — the numbers an operator checks mid-cook — not chart
-   * furniture, so they have to be legible on every surface a screen puts them
-   * on. They are only ever set large and bold, which is the threshold they are
-   * held to; the light set is the one the product has always shown, and it is
-   * the dark half this pins down.
+   * The readings that stand on their own — a stamp on a note, a figure in the
+   * statistics, the touchscreen's home screen — are named and read in the colour
+   * of their own probe. Those are text, not chart furniture, so they have to be
+   * legible on every surface a screen puts them on. They are only ever set large
+   * and bold, which is the threshold they are held to; the light set is the one
+   * the product has always shown, and it is the dark half this pins down.
    */
   it.each(surfacesOf(tokens))('reads every probe colour against %s', (_surface, surface) => {
     Object.values(tokens.probes).forEach(probe =>
@@ -85,6 +93,18 @@ describe.each(palettes)('%s', (_scheme, tokens) => {
     const probes = Object.values(tokens.probes);
 
     expect(new Set(probes).size).toBe(probes.length);
+  });
+
+  /**
+   * The chart's four line colours are what the smoke step's rows are named and
+   * read in, so that a reading and its curve are one colour. That makes them
+   * text as well as lines, and text on a card has to be legible: they are only
+   * ever set large and bold there, which is the threshold they are held to.
+   */
+  it.each(surfacesOf(tokens))('reads every chart line colour against %s', (_surface, surface) => {
+    chartLinesOf(tokens).forEach(line =>
+      expect(contrast(line, surface)).toBeGreaterThanOrEqual(READABLE_LARGE_TEXT)
+    );
   });
 });
 

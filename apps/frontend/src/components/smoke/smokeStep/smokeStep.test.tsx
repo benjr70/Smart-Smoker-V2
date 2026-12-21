@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { SmokeStep, SmokeStepView } from './smokeStep';
+import { TemperatureChannel } from './TemperatureRow';
 import { SmokeSessionProvider } from 'smoke-session/src/react';
 import { SessionConfig } from 'smoke-session/src';
 import { encodeEvents } from 'smoke-session/src';
@@ -781,13 +782,8 @@ describe('the serve plan on the step', () => {
 });
 
 describe('the temperature rows', () => {
-  /** Each channel, and the probe colour it is identified by. */
-  const channels: [string, keyof typeof probeColours][] = [
-    ['chamber', 'chamber'],
-    ['probe1', 'probe1'],
-    ['probe2', 'probe2'],
-    ['probe3', 'probe3'],
-  ];
+  /** Every row the step draws, each keyed by the chart line it belongs to. */
+  const channels: TemperatureChannel[] = ['chamber', 'probe1', 'probe2', 'probe3'];
 
   test.each(channels)(
     'marks the %s row with a dot in its own colour, beside a name in the same colour',
@@ -804,12 +800,14 @@ describe('the temperature rows', () => {
       const row = await screen.findByTestId(`smoke-${channel}-row`);
       // The dot and the name carry the same colour, because between them they
       // are the one thing that says which probe this row is: a dot in one
-      // colour beside a name in another would identify two probes.
+      // colour beside a name in another would identify two probes. That colour
+      // is the one the chart below strokes this reading's line in, so the row
+      // and the curve are read as one.
       expect(within(row).getByTestId(`smoke-${channel}-dot`)).toHaveStyle({
-        backgroundColor: probeColours[channel],
+        backgroundColor: chartColours[channel],
       });
       expect(within(row).getByTestId(`smoke-${channel}-name-input`)).toHaveStyle({
-        color: probeColours[channel],
+        color: chartColours[channel],
       });
     }
   );
@@ -825,7 +823,7 @@ describe('the temperature rows', () => {
     });
 
     const readings = await Promise.all(
-      channels.map(async ([channel]) => {
+      channels.map(async channel => {
         const row = await screen.findByTestId(`smoke-${channel}-row`);
         return within(row).getByTestId(`smoke-${channel}-temp`).textContent;
       })
@@ -843,11 +841,11 @@ describe('the temperature rows', () => {
   });
 
   /**
-   * The probe colours are held to the large-text contrast threshold and no
+   * The chart colours are held to the large-text contrast threshold and no
    * lower — the palette's own contrast suite says so in as many words, because
-   * two of the light ones are chart colours first and do not clear the ordinary
-   * threshold on a white card. Anything painted in one of them has to be set
-   * large and bold, so both the name and the reading are.
+   * they are chosen to be read as lines on a panel and not every one of them
+   * clears the ordinary threshold as ink on a white card. A row painted in one
+   * of them has to be set large and bold, so both the name and the reading are.
    */
   test.each(channels)('sets the %s row large and bold, as its colour requires', async channel => {
     const { socket } = renderView();
@@ -898,7 +896,7 @@ describe('the temperature rows', () => {
     renderView();
 
     const card = await screen.findByTestId('smoke-temps-card');
-    channels.forEach(([channel]) =>
+    channels.forEach(channel =>
       expect(within(card).getByTestId(`smoke-${channel}-row`)).toBeInTheDocument()
     );
     // Three rules for four rows: the dividers separate the readings from each

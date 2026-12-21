@@ -1,5 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import React from 'react';
+import { useChartPalette } from '../../../theme';
 
 /** The channels a row can be, which is what decides the colour it is drawn in. */
 export type TemperatureChannel = 'chamber' | 'probe1' | 'probe2' | 'probe3';
@@ -21,10 +22,10 @@ export interface TemperatureRowProps {
  * One temperature reading, as the design draws it: a dot, the name it was
  * given, and what it is reading right now.
  *
- * The dot and the name share the probe's colour, and the chart draws that
- * probe's line in the matching one — that pairing is the whole navigation
- * between the rows and the graph below them, so it is set from one token here
- * rather than being chosen twice.
+ * The dot, the name and the number are drawn in the very colour the chart below
+ * strokes that reading's line in — that pairing is the whole navigation between
+ * the rows and the graph, so the row reads the chart's own palette rather than a
+ * second set that has to be kept in step with it by hand.
  *
  * The name is an input rather than a label with an edit control beside it: the
  * design shows a name, and renaming a probe mid-cook ("Probe 1" becomes
@@ -39,6 +40,11 @@ export function TemperatureRow({
   placeholder,
   value,
 }: TemperatureRowProps): JSX.Element {
+  // Through the chart's own palette rather than off `theme.design.chart`, so the
+  // row resolves its colour by the one rule the chart beside it resolves its
+  // lines by — there is no second path by which the two could come out different.
+  const colour = useChartPalette()[channel];
+
   return (
     <Box
       data-testid={`smoke-${channel}-row`}
@@ -54,13 +60,13 @@ export function TemperatureRow({
       <Box
         data-testid={`smoke-${channel}-dot`}
         aria-hidden="true"
-        sx={theme => ({
+        sx={{
           width: 10,
           height: 10,
           borderRadius: '50%',
           flexShrink: 0,
-          backgroundColor: theme.design.probes[channel],
-        })}
+          backgroundColor: colour,
+        }}
       />
       {/* A bare input rather than a Material-UI field. The design's name is
           text that happens to be typeable, and every one of a field's
@@ -75,7 +81,7 @@ export function TemperatureRow({
         onChange={(event: React.ChangeEvent<HTMLInputElement>) => onNameChange(event.target.value)}
         data-testid={`smoke-${channel}-name-input`}
         aria-label={`${placeholder} name`}
-        sx={theme => ({
+        sx={{
           flex: 1,
           minWidth: 0,
           border: 'none',
@@ -83,23 +89,23 @@ export function TemperatureRow({
           padding: 0,
           background: 'transparent',
           font: 'inherit',
-          // Large and bold, which is the only size the probe colours are
-          // readable at: two of the light ones are chart colours first and do
-          // not clear the ordinary contrast threshold on a white card. The
-          // palette's contrast suite holds them to the large-text threshold on
-          // exactly that understanding.
+          // Large and bold, which is the only size the chart colours are
+          // readable at: they are lines on a panel first and do not all clear
+          // the ordinary contrast threshold on a white card. The palette's
+          // contrast suite holds them to the large-text threshold on exactly
+          // that understanding.
           fontSize: 20,
           fontWeight: 700,
-          color: theme.design.probes[channel],
+          color: colour,
           // Focus is shown by the row rather than by an outline drawn around
           // the text, which on a name this short reads as a box round a word.
-          '&:focus': { borderBottom: `1px solid ${theme.design.probes[channel]}` },
-        })}
+          '&:focus': { borderBottom: `1px solid ${colour}` },
+        }}
       />
       <Typography
         component="div"
         data-testid={`smoke-${channel}-temp`}
-        sx={theme => ({
+        sx={{
           flexShrink: 0,
           fontSize: 28,
           fontWeight: 700,
@@ -107,15 +113,15 @@ export function TemperatureRow({
           // Numbers that do not shuffle sideways as they change: a reading
           // climbing from 99 to 100 should not move the three rows under it.
           fontVariantNumeric: 'tabular-nums',
-          color: theme.design.probes[channel],
-        })}
+          color: colour,
+        }}
       >
         {value}
         {/* The unit is part of the reading, not a column heading, so a row read
             on its own still says what it is. It is set small, because it is the
             one part of the number that never changes — and therefore in
-            supporting ink rather than the probe's colour, which is only legible
-            large. */}
+            supporting ink rather than the reading's colour, which is only
+            legible large. */}
         <Box
           component="span"
           sx={theme => ({

@@ -22,6 +22,7 @@ import { History } from '../components/history/history';
 import { Smoke } from '../components/smoke/smoke';
 import { PostSmokeStep } from '../components/smoke/postSmokeStep/PostSmokeStep';
 import { SmokeStepView } from '../components/smoke/smokeStep/smokeStep';
+import { TemperatureChannel } from '../components/smoke/smokeStep/TemperatureRow';
 import { PostSmokeSection } from '../components/history/smokeReview/PostSmokeSection';
 import { PreSmokeSection } from '../components/history/smokeReview/PreSmokeSection';
 import { RatingsCard } from '../components/history/smokeCards/ratingsCard';
@@ -38,6 +39,27 @@ const seriesStrokes = (container: HTMLElement): (string | null)[] =>
 /** The panel the plot is drawn on: the first thing the chart paints. */
 const chartPanel = (container: HTMLElement): string | null =>
   container.querySelector('svg rect')?.getAttribute('fill') ?? null;
+
+/** The colour the chart in this render actually strokes a series with. */
+const strokeOf = (container: HTMLElement, series: string): string => {
+  const stroke = container.querySelector(`path[data-series="${series}"]`)?.getAttribute('stroke');
+  if (!stroke) throw new Error(`the chart drew no ${series} line`);
+  return stroke;
+};
+
+/**
+ * A control that moves the tree around it into the dark scheme where it stands,
+ * so what a screen does across a scheme change can be asserted on the very nodes
+ * it was already rendered into.
+ */
+const Repainter = (): JSX.Element => {
+  const { setMode } = useColorScheme();
+  return (
+    <button data-testid="go-dark" onClick={() => setMode('dark')}>
+      dark
+    </button>
+  );
+};
 
 /** A screen, mounted and themed exactly as the application root mounts it. */
 const renderUnder = (scheme: 'light' | 'dark', ui: JSX.Element) => {
@@ -135,13 +157,6 @@ describe('the history detail’s probe legend', () => {
     ['probe-legend-swatch-probe3', 'probe3'],
   ];
 
-  /** The colour the chart in this render actually strokes a series with. */
-  const strokeOf = (container: HTMLElement, series: string): string => {
-    const stroke = container.querySelector(`path[data-series="${series}"]`)?.getAttribute('stroke');
-    if (!stroke) throw new Error(`the chart drew no ${series} line`);
-    return stroke;
-  };
-
   it.each(swatches)('paints %s in the very colour the dark chart draws it', (testId, probe) => {
     const { container } = renderUnder(
       'dark',
@@ -228,15 +243,6 @@ describe('the temperature chart', () => {
    * it would throw away the cook it has drawn and the reading under the finger.
    */
   it('follows a change of scheme without being rebuilt', () => {
-    const Repainter = (): JSX.Element => {
-      const { setMode } = useColorScheme();
-      return (
-        <button data-testid="go-dark" onClick={() => setMode('dark')}>
-          dark
-        </button>
-      );
-    };
-
     const { container } = renderUnder(
       'light',
       <>
@@ -257,29 +263,68 @@ describe('the temperature chart', () => {
 
 /**
  * The live step is the one an operator reads mid-cook, in the dark, from across
- * a garage: four temperatures, each in the colour of the probe it comes from.
- * Those colours have to belong to the scheme in effect — the light set is dark
- * ink, and on the dark page background two of the four readings were all but
- * invisible.
+ * a garage: four temperatures, each in the colour of the line the chart under
+ * them draws for that reading. The row and the line are one pairing — matching a
+ * reading to its curve at a glance is the whole navigation between the two — so
+ * these assertions read the colour off the rendered chart rather than naming a
+ * hex, and the row and the line cannot drift apart again. The colours have to
+ * belong to the scheme in effect besides: the light set is dark ink, and on the
+ * dark page background two of the four readings were all but invisible.
  */
 describe('the smoke step', () => {
-  const readouts: [string, keyof PaletteTokens['probes']][] = [
-    ['smoke-chamber-temp', 'chamber'],
-    ['smoke-probe1-temp', 'probe1'],
-    ['smoke-probe2-temp', 'probe2'],
-    ['smoke-probe3-temp', 'probe3'],
-  ];
+  const channels: TemperatureChannel[] = ['chamber', 'probe1', 'probe2', 'probe3'];
 
-  it.each(readouts)('reads %s in the dark scheme’s probe colour', (testId, probe) => {
-    renderUnder('dark', liveSmokeStep());
+  /**
+   * Every part of a row that carries its reading's colour: the dot, the name,
+   * the number.
+   */
+  const expectRowPainted = (channel: TemperatureChannel, colour: string): void => {
+    expect(screen.getByTestId(`smoke-${channel}-dot`)).toHaveStyle({ backgroundColor: colour });
+    expect(screen.getByTestId(`smoke-${channel}-name-input`)).toHaveStyle({ color: colour });
+    expect(screen.getByTestId(`smoke-${channel}-temp`)).toHaveStyle({ color: colour });
+  };
 
-    expect(screen.getByTestId(testId)).toHaveStyle({ color: carbonDark.probes[probe] });
-  });
+  it.each(channels)(
+    'reads the %s row in the very colour the dark chart draws its line',
+    channel => {
+      const { container } = renderUnder('dark', liveSmokeStep());
 
-  it.each(readouts)('reads %s in the light scheme’s probe colour', (testId, probe) => {
-    renderUnder('light', liveSmokeStep());
+      expectRowPainted(channel, strokeOf(container, channel));
+      expect(strokeOf(container, channel)).toBe(carbonDark.chart[channel]);
+    }
+  );
 
-    expect(screen.getByTestId(testId)).toHaveStyle({ color: carbonLight.probes[probe] });
+  it.each(channels)(
+    'reads the %s row in the very colour the light chart draws its line',
+    channel => {
+      const { container } = renderUnder('light', liveSmokeStep());
+
+      expectRowPainted(channel, strokeOf(container, channel));
+      expect(strokeOf(container, channel)).toBe(carbonLight.chart[channel]);
+    }
+  );
+
+  /**
+   * The scheme can change under a cook that is being watched, and the rows have
+   * to follow their lines across it — the pairing is only worth anything while
+   * both halves are reading the same palette.
+   */
+  it('repaints its rows with its lines when the scheme changes, without a remount', () => {
+    const { container } = renderUnder(
+      'light',
+      <>
+        <Repainter />
+        {liveSmokeStep()}
+      </>
+    );
+    const reading = screen.getByTestId('smoke-chamber-temp');
+    expectRowPainted('chamber', carbonLight.chart.chamber);
+
+    fireEvent.click(screen.getByTestId('go-dark'));
+
+    expect(strokeOf(container, 'chamber')).toBe(carbonDark.chart.chamber);
+    expectRowPainted('chamber', carbonDark.chart.chamber);
+    expect(screen.getByTestId('smoke-chamber-temp')).toBe(reading);
   });
 
   it('paints its start control the accent of the scheme in effect', () => {
@@ -287,16 +332,6 @@ describe('the smoke step', () => {
 
     expect(screen.getByTestId('smoke-start-button')).toHaveStyle({
       backgroundColor: carbonDark.accent,
-    });
-  });
-
-  // The dot is the other half of the pairing the readings are identified by, so
-  // it follows the scheme wherever the reading beside it does.
-  it.each(readouts)('marks %s with a dot in the dark scheme’s probe colour', (testId, probe) => {
-    renderUnder('dark', liveSmokeStep());
-
-    expect(screen.getByTestId(testId.replace('-temp', '-dot'))).toHaveStyle({
-      backgroundColor: carbonDark.probes[probe],
     });
   });
 

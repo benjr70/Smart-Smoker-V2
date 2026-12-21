@@ -10,6 +10,15 @@
  * The four temperature readings, each in its own colour, so a name and the
  * number beside it identify the probe they belong to at a glance.
  *
+ * These are not the colours a reading is drawn in beside a chart: the web
+ * client's smoke rows sit above a plot and take the chart's own line colour for
+ * their reading, so the row and the curve are one colour and the one can be
+ * matched to the other. These are for the readings that stand on their own — a
+ * stamp on a note, a figure in the statistics — where there is no line to agree
+ * with. The touchscreen's home screen is the exception that has not been moved:
+ * it reads in these colours beside a chart that draws in the chart set, so its
+ * rows and its curves do not yet agree.
+ *
  * A palette carries its own set because the colours have to be read against that
  * palette's surfaces: the light set is dark ink on a white card, and reusing it
  * on a near-black one would leave the two darkest readings all but invisible.
@@ -30,9 +39,11 @@ export interface ProbeTokens {
  * cannot inherit a surface the way a card does: it has to be handed the panel it
  * sits on, the two weights of framing around the plot, and a colour per reading.
  *
- * These are chart lines, read against that panel — a different job from the
- * `probes` colours, which are the readings text on a card, and a different set of
- * values.
+ * These are chart lines, read against that panel — a different set of values
+ * from the `probes` colours. They are also what a reading drawn above a plot is
+ * written in, so that the number and its curve are one colour; that makes the
+ * four line colours text on a card as well, which the contrast suite holds them
+ * to at the threshold for the large, bold type a reading is always set in.
  */
 export interface ChartTokens {
   /** The panel the plot is drawn on. */
@@ -96,8 +107,8 @@ export const carbonLight: PaletteTokens = {
   accent: '#DA4A2E',
   danger: '#B91C1C',
   success: '#3F7D46',
-  // The colours the temperature chart has always drawn its lines in, so a
-  // reading and the line it belongs to still match on a light card.
+  // The colours the temperature chart drew its lines in before the design's own
+  // set, kept for the readings that stand on their own on a light card.
   probes: {
     chamber: '#1f4f2d',
     probe1: '#2a475e',
