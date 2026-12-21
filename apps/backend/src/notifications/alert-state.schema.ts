@@ -35,6 +35,24 @@ export class AlertState {
   chamberAlertSent: boolean;
 
   /**
+   * When the chamber was first found falling by the configured amount; null
+   * while it is holding, rising, or falling by less than that. Persisted like
+   * the excursion above, so a restart mid-cook measures the sustained window
+   * from where the fall actually began rather than from the restart.
+   */
+  @Prop({ type: Date, default: null })
+  chamberFallingSince: Date | null;
+
+  /**
+   * Whether the decline the chamber is currently in has already been announced.
+   * Cleared by a tick that finds it no longer falling, which re-arms the alert;
+   * scoped by `smokeId` like every marker here, so the next cook is told about
+   * its own fire.
+   */
+  @Prop({ default: false })
+  chamberFallingAlertSent: boolean;
+
+  /**
    * The probe slots whose target has already been announced this session. Each
    * probe is told about once per cook; this is the marker that makes it once,
    * and being scoped to `smokeId` is what lets the same probe alert again on the

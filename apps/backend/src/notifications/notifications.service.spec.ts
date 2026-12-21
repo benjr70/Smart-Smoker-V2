@@ -136,7 +136,7 @@ describe('NotificationsService', () => {
   let activeCook: FakeActiveCook;
   let smokeProfile: { getCurrentSmokeProfile: jest.Mock };
   let preSmoke: { GetByCurrent: jest.Mock };
-  let temps: { getLatestCurrentTemp: jest.Mock };
+  let temps: { getLatestCurrentTemp: jest.Mock; getCurrentTempAt: jest.Mock };
   let timeline: {
     estimateForProbes: jest.Mock;
     getCurrentTimeline: jest.Mock;
@@ -172,7 +172,10 @@ describe('NotificationsService', () => {
     preSmoke = {
       GetByCurrent: jest.fn().mockResolvedValue({ meatType: 'Packer brisket' }),
     };
-    temps = { getLatestCurrentTemp: jest.fn().mockResolvedValue(undefined) };
+    temps = {
+      getLatestCurrentTemp: jest.fn().mockResolvedValue(undefined),
+      getCurrentTempAt: jest.fn().mockResolvedValue(undefined),
+    };
     timeline = {
       estimateForProbes: jest.fn().mockResolvedValue({}),
       // A cook with no Serve Plan — no serve time set, or the planner off — is
@@ -378,6 +381,8 @@ describe('NotificationsService', () => {
         chamberArmed: true,
         chamberOutOfRangeSince: null,
         chamberAlertSent: false,
+        chamberFallingSince: null,
+        chamberFallingAlertSent: false,
         probeTargetsReached: ['probe1'],
         smokeCompleteProbesDone: ['probe1'],
         smokeCompleteFired: false,
@@ -465,6 +470,8 @@ describe('NotificationsService', () => {
         chamberArmed: true,
         chamberOutOfRangeSince: null,
         chamberAlertSent: false,
+        chamberFallingSince: null,
+        chamberFallingAlertSent: false,
         probeTargetsReached: ['probe1'],
         smokeCompleteProbesDone: ['probe1'],
         smokeCompleteFired: true,
@@ -676,6 +683,148 @@ describe('NotificationsService', () => {
       }
     });
 
+    /**
+     * The Falling Temperature alert reads the chamber against its own past, so
+     * the tick has to find what this cook read `overMinutes` ago. The series
+     * stands in for the stored readings and answers the way `getCurrentTempAt`
+     * does — the newest reading at or before the moment asked for, falling back
+     * to the first one after it when the cook has nothing that old — so these
+     * tests are about which moment the tick asks about and what it does with the
+     * answer.
+     */
+    describe('the Falling Temperature alert', () => {
+      const chamberSeries = (
+        readings: Array<[string, string]>,
+      ): Array<{ ChamberTemp: string; date: Date }> =>
+        readings.map(([at, temp]) => ({
+          ChamberTemp: temp,
+          date: new Date(at),
+        }));
+
+      const recordSeries = (readings: Array<[string, string]>) => {
+        const series = chamberSeries(readings);
+        temps.getCurrentTempAt.mockImplementation((at: Date) =>
+          Promise.resolve(
+            [...series]
+              .reverse()
+              .find((reading) => reading.date.getTime() <= at.getTime()) ??
+              series.find((reading) => reading.date.getTime() >= at.getTime()),
+          ),
+        );
+      };
+
+      beforeEach(() => {
+        settings.seed({
+          chamber: { enabled: false, low: 225, high: 275 },
+          fallingTemperature: {
+            enabled: true,
+            dropDegrees: 10,
+            overMinutes: 10,
+          },
+        });
+      });
+
+      it('tells the cook the chamber is falling, measured against what it read the configured span ago', async () => {
+        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        try {
+          recordSeries([
+            ['2026-08-02T10:00:00Z', '250'],
+            ['2026-08-02T10:20:00Z', '250'],
+            ['2026-08-02T10:30:00Z', '235'],
+          ]);
+          temps.getLatestCurrentTemp.mockResolvedValue(chamberAt('235'));
+
+          jest.setSystemTime(new Date('2026-08-02T10:30:00Z'));
+          await service.checkAlerts();
+          expect(pushDispatcher.notify).not.toHaveBeenCalled();
+          expect(temps.getCurrentTempAt).toHaveBeenCalledWith(
+            new Date('2026-08-02T10:20:00Z'),
+            expect.anything(),
+          );
+
+          jest.setSystemTime(new Date('2026-08-02T10:33:00Z'));
+          await service.checkAlerts();
+
+          expect(pushDispatcher.notify).toHaveBeenCalledTimes(1);
+          expect(pushDispatcher.notify).toHaveBeenCalledWith(
+            'Smoker',
+            'Chamber is falling: down 15°F in the last 10 minutes, now 235°F.',
+          );
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      // Preheating and the first minutes of a cook are silent: there is nothing
+      // ten minutes back to measure the chamber against, and the earliest
+      // reading this cook has is not it.
+      it('says nothing until the cook has readings covering the whole span', async () => {
+        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        try {
+          recordSeries([
+            ['2026-08-02T10:26:00Z', '300'],
+            ['2026-08-02T10:30:00Z', '235'],
+          ]);
+          temps.getLatestCurrentTemp.mockResolvedValue(chamberAt('235'));
+
+          jest.setSystemTime(new Date('2026-08-02T10:30:00Z'));
+          await service.checkAlerts();
+          jest.setSystemTime(new Date('2026-08-02T10:33:00Z'));
+          await service.checkAlerts();
+
+          expect(pushDispatcher.notify).not.toHaveBeenCalled();
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      // This runs every thirty seconds for the length of every cook, so a read
+      // nothing could be decided from is not made at all.
+      it("does not read the chamber's past while the alert is switched off", async () => {
+        settings.seed({
+          chamber: { enabled: false, low: 225, high: 275 },
+          fallingTemperature: {
+            enabled: false,
+            dropDegrees: 10,
+            overMinutes: 10,
+          },
+        });
+        recordSeries([
+          ['2026-08-02T10:00:00Z', '250'],
+          ['2026-08-02T10:30:00Z', '200'],
+        ]);
+        temps.getLatestCurrentTemp.mockResolvedValue(chamberAt('200'));
+
+        await service.checkAlerts();
+
+        expect(temps.getCurrentTempAt).not.toHaveBeenCalled();
+        expect(pushDispatcher.notify).not.toHaveBeenCalled();
+      });
+
+      it("keeps the decline it is in with the rest of the cook's bookkeeping", async () => {
+        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        try {
+          recordSeries([
+            ['2026-08-02T10:00:00Z', '250'],
+            ['2026-08-02T10:20:00Z', '250'],
+            ['2026-08-02T10:30:00Z', '235'],
+          ]);
+          temps.getLatestCurrentTemp.mockResolvedValue(chamberAt('235'));
+          jest.setSystemTime(new Date('2026-08-02T10:30:00Z'));
+
+          await service.checkAlerts();
+
+          expect(alertState.stored()).toMatchObject({
+            smokeId: 'smoke-1',
+            chamberFallingSince: new Date('2026-08-02T10:30:00Z'),
+            chamberFallingAlertSent: false,
+          });
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+    });
+
     // The previous implementation rewrote the whole settings document on every
     // evaluation just to record a timestamp, so an edit typed during a cook was
     // silently overwritten a few seconds later.
@@ -698,6 +847,8 @@ describe('NotificationsService', () => {
         chamberArmed: true,
         chamberOutOfRangeSince: new Date('2020-01-01T00:00:00Z'),
         chamberAlertSent: false,
+        chamberFallingSince: null,
+        chamberFallingAlertSent: false,
         probeTargetsReached: ['probe1'],
         smokeCompleteProbesDone: ['probe1'],
         smokeCompleteFired: true,
