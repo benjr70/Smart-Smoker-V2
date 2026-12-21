@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ChamberAlertSettings,
   FallingTemperatureAlertSettings,
@@ -166,19 +166,25 @@ export const MIN_FALL_OVER_MINUTES = 5;
 export const MAX_FALL_OVER_MINUTES = 60;
 
 /**
- * Read one of the Falling Temperature fields: a whole number inside its bounds,
- * or the number the field already held.
+ * What one of the Falling Temperature fields is worth saving as: a whole number
+ * inside its bounds, or `null` while it is worth nothing — empty, half-typed,
+ * fractional, out of range.
  *
- * Anything else — empty, half-typed, fractional, out of range — never becomes a
- * setting. This page saves the whole document when it is left, and a value the
- * backend refuses would fail that save silently, taking every edit made beside
- * it down with it.
+ * Nothing else ever becomes a setting. This page saves the whole document when
+ * it is left, and a value the backend refuses would fail that save silently,
+ * taking every edit made beside it down with it.
+ *
+ * Only what is kept to be saved is judged this way. What is on screen is
+ * whatever was typed (see the drafts below), because a number is typed one
+ * digit at a time and the first digit of almost every value these fields accept
+ * is itself out of bounds: 25 begins as 2, which is below the shallowest fall
+ * on offer. A field showing only numbers it would save cannot be typed into.
  */
-const readBoundedWholeInput = (raw: string, fallback: number, min: number, max: number): number => {
+const readBoundedWholeInput = (raw: string, min: number, max: number): number | null => {
   const parsed = Number(raw);
   const acceptable =
     raw.trim() !== '' && Number.isInteger(parsed) && parsed >= min && parsed <= max;
-  return acceptable ? parsed : fallback;
+  return acceptable ? parsed : null;
 };
 
 /**
@@ -254,6 +260,36 @@ export function NotificationsCard(): JSX.Element {
       ...current,
       fallingTemperature: { ...current.fallingTemperature, ...change },
     }));
+
+  /**
+   * What each Falling Temperature field is showing while it is being typed
+   * into, or `null` when it is showing the saved number.
+   *
+   * The draft is dropped when the field is left, so the number then on screen
+   * is the one that will be stored — never a different one saved out of sight.
+   */
+  const [fallingDraft, setFallingDraft] = useState<{
+    dropDegrees: string | null;
+    overMinutes: string | null;
+  }>({ dropDegrees: null, overMinutes: null });
+
+  /** A keystroke in one of those fields: shown as typed, saved only if valid. */
+  const editFallingTemperature = (
+    field: 'dropDegrees' | 'overMinutes',
+    raw: string,
+    min: number,
+    max: number
+  ) => {
+    setFallingDraft(current => ({ ...current, [field]: raw }));
+    const value = readBoundedWholeInput(raw, min, max);
+    if (value !== null) {
+      updateFallingTemperature({ [field]: value });
+    }
+  };
+
+  /** Leaving a field drops its draft, so the saved number comes back on screen. */
+  const settleFallingTemperature = (field: 'dropDegrees' | 'overMinutes') =>
+    setFallingDraft(current => ({ ...current, [field]: null }));
 
   const updateProbeTarget = (change: Partial<ProbeTargetAlertSettings>) =>
     setSettings(current => ({
@@ -439,21 +475,20 @@ export function NotificationsCard(): JSX.Element {
                 type="number"
                 size="small"
                 variant="outlined"
-                value={fallingTemperature.dropDegrees}
+                value={fallingDraft.dropDegrees ?? String(fallingTemperature.dropDegrees)}
                 onChange={event =>
-                  updateFallingTemperature({
-                    dropDegrees: readBoundedWholeInput(
-                      event.target.value,
-                      fallingTemperature.dropDegrees,
-                      MIN_FALL_DEGREES,
-                      MAX_FALL_DEGREES
-                    ),
-                  })
+                  editFallingTemperature(
+                    'dropDegrees',
+                    event.target.value,
+                    MIN_FALL_DEGREES,
+                    MAX_FALL_DEGREES
+                  )
                 }
+                onBlur={() => settleFallingTemperature('dropDegrees')}
                 inputProps={{
                   'data-testid': 'settings-falling-drop',
-                  'aria-valuemin': MIN_FALL_DEGREES,
-                  'aria-valuemax': MAX_FALL_DEGREES,
+                  min: MIN_FALL_DEGREES,
+                  max: MAX_FALL_DEGREES,
                 }}
                 sx={{ width: '50%' }}
               />
@@ -462,21 +497,20 @@ export function NotificationsCard(): JSX.Element {
                 type="number"
                 size="small"
                 variant="outlined"
-                value={fallingTemperature.overMinutes}
+                value={fallingDraft.overMinutes ?? String(fallingTemperature.overMinutes)}
                 onChange={event =>
-                  updateFallingTemperature({
-                    overMinutes: readBoundedWholeInput(
-                      event.target.value,
-                      fallingTemperature.overMinutes,
-                      MIN_FALL_OVER_MINUTES,
-                      MAX_FALL_OVER_MINUTES
-                    ),
-                  })
+                  editFallingTemperature(
+                    'overMinutes',
+                    event.target.value,
+                    MIN_FALL_OVER_MINUTES,
+                    MAX_FALL_OVER_MINUTES
+                  )
                 }
+                onBlur={() => settleFallingTemperature('overMinutes')}
                 inputProps={{
                   'data-testid': 'settings-falling-over',
-                  'aria-valuemin': MIN_FALL_OVER_MINUTES,
-                  'aria-valuemax': MAX_FALL_OVER_MINUTES,
+                  min: MIN_FALL_OVER_MINUTES,
+                  max: MAX_FALL_OVER_MINUTES,
                 }}
                 sx={{ width: '50%' }}
               />

@@ -1193,6 +1193,44 @@ describe('NotificationsCard', () => {
     });
 
     /**
+     * A number is typed one digit at a time, and the first digit of almost
+     * every value these fields accept is itself out of bounds: 25 begins as 2,
+     * which is below the shallowest fall on offer. A field that held only
+     * numbers it would save refused each of those keystrokes and put the old
+     * number back under the caret, so 25 could not be typed at all.
+     *
+     * Typing is reproduced the way a browser does it — each keystroke appends
+     * to whatever the field is actually showing — because setting the whole
+     * value in one event is exactly what hid this.
+     */
+    test.each([
+      ['Drop (°F)', '25', { dropDegrees: 25, overMinutes: 10 }],
+      ['Over (minutes)', '45', { dropDegrees: 10, overMinutes: 45 }],
+    ])('takes %s typed one digit at a time', async (label, typed, saved) => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      const { unmount } = renderCard(backend);
+
+      const field = (await screen.findByLabelText(label)) as HTMLInputElement;
+      // The cook selects what is there and types over it: the first keystroke
+      // replaces the field's contents, the rest extend them.
+      typed.split('').forEach((digit, index) => {
+        fireEvent.change(field, {
+          target: { value: index === 0 ? digit : `${field.value}${digit}` },
+        });
+        expect(field.value).toBe(typed.slice(0, index + 1));
+      });
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, ...saved },
+        })
+      );
+    });
+
+    /**
      * The page saves the whole document when it is left, and the backend
      * refuses a value outside the bounds — so a rejected keystroke would take
      * the edits made beside it down with it, silently. The row keeps the number
@@ -1211,7 +1249,13 @@ describe('NotificationsCard', () => {
 
       const { unmount } = renderCard(backend);
 
-      fireEvent.change(await screen.findByLabelText(label), { target: { value: typed } });
+      const field = (await screen.findByLabelText(label)) as HTMLInputElement;
+      fireEvent.change(field, { target: { value: typed } });
+      // Leaving the field puts the kept number back under the caret, so what is
+      // on screen after the edit is what a save would store.
+      fireEvent.blur(field);
+      expect(field.value).toBe('10');
+
       unmount();
 
       await waitFor(() =>
