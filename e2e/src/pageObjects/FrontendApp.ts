@@ -372,6 +372,12 @@ const BOTTOM_BAR_HEIGHT = 56;
  */
 const SUB_PIXEL = 1;
 
+/** The middle of a box, which is where a tap on it is delivered. */
+const pointAt = (box: { x: number; y: number; width: number; height: number } | null) => ({
+  x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+  y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+});
+
 /**
  * Page object for the React web frontend.
  *
@@ -1888,6 +1894,33 @@ export class FrontendApp {
         measured.viewport - BOTTOM_BAR_HEIGHT + SUB_PIXEL
       );
     }
+  }
+
+  /**
+   * Assert a tap aimed at the bar reaches the bar — that nothing scrolling
+   * underneath it is painted over it.
+   *
+   * Clearing the bar (above) is about where things are laid out; this is about
+   * what is in front. An absolutely positioned label from the screen behind can
+   * sit on top of the bar while leaving its layout alone, and then the label
+   * takes the tap: on Settings that is the tap which leaves the page, and
+   * leaving the page is how the page saves.
+   *
+   * The topmost element at the destination's own centre is what decides it,
+   * because that is the point a tap is delivered to.
+   */
+  async expectBottomBarTakesTaps(): Promise<void> {
+    const destination = await this.page.getByTestId('nav-smoke').boundingBox();
+    expect(destination).not.toBeNull();
+
+    const topmost = await this.page.evaluate(({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      return element?.closest('[data-testid="bottom-bar"]')
+        ? 'the bottom bar'
+        : `${element?.tagName ?? 'nothing'}: ${element?.textContent ?? ''}`;
+    }, pointAt(destination));
+
+    expect(topmost).toBe('the bottom bar');
   }
 
   async reload(): Promise<void> {

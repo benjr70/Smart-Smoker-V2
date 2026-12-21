@@ -67,7 +67,16 @@ export function BottomBar(props: buttonBarProps) {
           scrollbar nor a gap. Reserving it here rather than per screen is what
           keeps the next overflowing screen from having to rediscover this. */}
       <Box data-testid="bottom-bar-reservation" sx={{ height: `${BOTTOM_BAR_HEIGHT}px` }} />
-      <Grid className="bottomBar">
+      <Grid
+        className="bottomBar"
+        data-testid="bottom-bar"
+        // Pinned over the screen, so painted over it too: Material-UI floats an
+        // outlined field's label absolutely at `z-index: 1`, which wins against
+        // the default stacking level and swallows the taps meant for the bar.
+        // The same layer the sticky headers are on, so all the pinned furniture
+        // of the app agrees about what it sits above.
+        sx={theme => ({ zIndex: theme.zIndex.appBar })}
+      >
         <BottomNavigation
           // The bar is its own surface in the design, distinct from the cards it
           // sits below, so it is painted from the navigation token rather than

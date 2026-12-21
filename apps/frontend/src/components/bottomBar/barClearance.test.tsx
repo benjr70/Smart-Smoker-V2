@@ -100,6 +100,28 @@ describe('the space left for the bottom bar', () => {
   });
 
   /**
+   * Reserving the space is only half of it: the bar is pinned over whatever
+   * scrolls beneath it, so it has to be painted over it as well.
+   *
+   * Material-UI positions an outlined field's floating label absolutely at
+   * `z-index: 1`, which beats a bar left at the default stacking level however
+   * late in the document the bar comes. A label that lands over the bar then
+   * takes the tap meant for it — and on Settings the tap that leaves the page
+   * is how the page saves, so the settings cannot be committed at all without
+   * scrolling first.
+   *
+   * Measured against the same token the sticky headers use, so all the app's
+   * pinned furniture sits on one layer.
+   */
+  it('is painted above the content it is pinned over', () => {
+    renderBar();
+
+    expect(Number(getComputedStyle(screen.getByTestId('bottom-bar')).zIndex)).toBeGreaterThanOrEqual(
+      appTheme.zIndex.appBar
+    );
+  });
+
+  /**
    * Settings is the screen the collision was reported on. It claims the
    * viewport the reservation leaves it, and the two are measured here from
    * opposite ends — what the bar actually reserves against what the screen

@@ -42,6 +42,42 @@ test(
 );
 
 /**
+ * With both chamber alerts switched on, the Falling Temperature fields are the
+ * last thing on the Notifications card and land at the bottom of the viewport —
+ * where a floating field label painted over the fixed bar swallowed the tap
+ * meant for it. Leaving Settings is how the page saves, so in that state the
+ * settings could not be committed at all without scrolling first.
+ */
+test(
+  'settings: the bottom bar takes the tap that saves, with both chamber alerts on',
+  { tag: '@deployed' },
+  async ({ page }) => {
+    const fixture = new BackendFixture();
+    await fixture.seedChamberAlert({ low: 215, high: 295 });
+    const seeded = await fixture.seedFallingTemperature({ dropDegrees: 15, overMinutes: 20 });
+    const changed = { dropDegrees: seeded.dropDegrees + 5, overMinutes: seeded.overMinutes };
+
+    const frontend = new FrontendApp(page);
+    try {
+      await frontend.goto();
+
+      await frontend.openSettings();
+      await frontend.setFallingSensitivity(changed);
+
+      // Nothing is scrolled: the bar is tapped where the page opens it.
+      await frontend.expectBottomBarTakesTaps();
+      await frontend.leaveSettings();
+
+      await frontend.reload();
+      await frontend.openSettings();
+      await frontend.expectFallingSensitivity(changed);
+    } finally {
+      await fixture.cleanup();
+    }
+  }
+);
+
+/**
  * The same persistence, for the Falling Temperature alert's own two fields. It
  * is the one alert whose settings are refused by the backend when they are out
  * of bounds, so "the page saved what it showed" is worth proving against a real
