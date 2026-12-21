@@ -15,6 +15,7 @@ import {
 import React from 'react';
 import {
   ChamberAlertSettings,
+  FallingTemperatureAlertSettings,
   HeadsUpAlertSettings,
   NotificationSettings,
   ProbeTargetAlertSettings,
@@ -56,6 +57,21 @@ export const describeChamberAlert = (chamber: ChamberAlertSettings): string => {
     `Once the chamber first reaches ${degrees(chamber.low)}–${degrees(chamber.high)}, ` +
     `you will be told if it stays outside that range for more than ` +
     `${SUSTAINED_EXCURSION_MINUTES} minutes. One alert per excursion.`
+  );
+};
+
+/**
+ * What the Falling Temperature alert will actually do, in a sentence — the two
+ * numbers read back as the rule they configure, so "when would this page me"
+ * needs no mental arithmetic over two fields.
+ */
+export const describeFallingTemperature = (falling: FallingTemperatureAlertSettings): string => {
+  if (!falling.enabled) {
+    return 'Off — you will not be told when the chamber starts falling.';
+  }
+  return (
+    `You will be told when the chamber has fallen ${degrees(falling.dropDegrees)} or more ` +
+    `over ${falling.overMinutes} minutes. One alert per decline.`
   );
 };
 
@@ -138,6 +154,34 @@ const readTemperatureInput = (raw: string, fallback: number): number => {
 };
 
 /**
+ * How far the chamber may be asked to have fallen, and over how long: the same
+ * bounds the backend validates against. The floors keep the alert away from
+ * thermocouple noise and from a span shorter than the two minutes the fall has
+ * to hold for; the ceilings are a drop no cook would call a trend, and an hour,
+ * past which the pit has cooled rather than started cooling.
+ */
+export const MIN_FALL_DEGREES = 5;
+export const MAX_FALL_DEGREES = 100;
+export const MIN_FALL_OVER_MINUTES = 5;
+export const MAX_FALL_OVER_MINUTES = 60;
+
+/**
+ * Read one of the Falling Temperature fields: a whole number inside its bounds,
+ * or the number the field already held.
+ *
+ * Anything else — empty, half-typed, fractional, out of range — never becomes a
+ * setting. This page saves the whole document when it is left, and a value the
+ * backend refuses would fail that save silently, taking every edit made beside
+ * it down with it.
+ */
+const readBoundedWholeInput = (raw: string, fallback: number, min: number, max: number): number => {
+  const parsed = Number(raw);
+  const acceptable =
+    raw.trim() !== '' && Number.isInteger(parsed) && parsed >= min && parsed <= max;
+  return acceptable ? parsed : fallback;
+};
+
+/**
  * The change a keystroke in a probe's target field makes.
  *
  * A temperature the user typed is theirs, and the row says so: the backend
@@ -205,6 +249,12 @@ export function NotificationsCard(): JSX.Element {
   const updateChamber = (change: Partial<ChamberAlertSettings>) =>
     setSettings(current => ({ ...current, chamber: { ...current.chamber, ...change } }));
 
+  const updateFallingTemperature = (change: Partial<FallingTemperatureAlertSettings>) =>
+    setSettings(current => ({
+      ...current,
+      fallingTemperature: { ...current.fallingTemperature, ...change },
+    }));
+
   const updateProbeTarget = (change: Partial<ProbeTargetAlertSettings>) =>
     setSettings(current => ({
       ...current,
@@ -249,7 +299,7 @@ export function NotificationsCard(): JSX.Element {
     }
   };
 
-  const { chamber, probeTarget, smokeComplete, headsUp } = settings;
+  const { chamber, fallingTemperature, probeTarget, smokeComplete, headsUp } = settings;
   // The mock tags the first watched probe with the cook's ETA. Which probe that
   // is follows from the watch list, so it is derived here rather than stored.
   const firstWatchedSlot = probeTarget.probes.find(probe => probe.enabled)?.slot;
@@ -257,7 +307,11 @@ export function NotificationsCard(): JSX.Element {
   // any of them is reason enough to offer the way in below. Reading only the
   // chamber alert would strand a smoker whose alerts are all about the meat.
   const anyAlertEnabled =
-    chamber.enabled || probeTarget.enabled || smokeComplete.enabled || headsUp.enabled;
+    chamber.enabled ||
+    fallingTemperature.enabled ||
+    probeTarget.enabled ||
+    smokeComplete.enabled ||
+    headsUp.enabled;
 
   return (
     // No spacing wrapper: the settings page stacks its cards and owns the gap
@@ -358,6 +412,83 @@ export function NotificationsCard(): JSX.Element {
 
           <Typography variant="body2" color="text.secondary" data-testid="settings-chamber-summary">
             {describeChamberAlert(chamber)}
+          </Typography>
+
+          {/* Under the Temperature Alert, because it is the same chamber told
+              about earlier: this one speaks while the pit is still in range. */}
+          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+            <Stack>
+              <Typography variant="body1" fontWeight={600}>
+                Falling Temperature
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Tell me when the chamber starts dropping.
+              </Typography>
+            </Stack>
+            <Switch
+              checked={fallingTemperature.enabled}
+              onChange={event => setAlertEnabled(event.target.checked, updateFallingTemperature)}
+              inputProps={{ 'aria-label': 'Falling Temperature' }}
+            />
+          </Stack>
+
+          {fallingTemperature.enabled && (
+            <Stack direction="row" spacing={2} data-testid="settings-falling-temperature-fields">
+              <TextField
+                label="Drop (°F)"
+                type="number"
+                size="small"
+                variant="outlined"
+                value={fallingTemperature.dropDegrees}
+                onChange={event =>
+                  updateFallingTemperature({
+                    dropDegrees: readBoundedWholeInput(
+                      event.target.value,
+                      fallingTemperature.dropDegrees,
+                      MIN_FALL_DEGREES,
+                      MAX_FALL_DEGREES
+                    ),
+                  })
+                }
+                inputProps={{
+                  'data-testid': 'settings-falling-drop',
+                  'aria-valuemin': MIN_FALL_DEGREES,
+                  'aria-valuemax': MAX_FALL_DEGREES,
+                }}
+                sx={{ width: '50%' }}
+              />
+              <TextField
+                label="Over (minutes)"
+                type="number"
+                size="small"
+                variant="outlined"
+                value={fallingTemperature.overMinutes}
+                onChange={event =>
+                  updateFallingTemperature({
+                    overMinutes: readBoundedWholeInput(
+                      event.target.value,
+                      fallingTemperature.overMinutes,
+                      MIN_FALL_OVER_MINUTES,
+                      MAX_FALL_OVER_MINUTES
+                    ),
+                  })
+                }
+                inputProps={{
+                  'data-testid': 'settings-falling-over',
+                  'aria-valuemin': MIN_FALL_OVER_MINUTES,
+                  'aria-valuemax': MAX_FALL_OVER_MINUTES,
+                }}
+                sx={{ width: '50%' }}
+              />
+            </Stack>
+          )}
+
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            data-testid="settings-falling-temperature-summary"
+          >
+            {describeFallingTemperature(fallingTemperature)}
           </Typography>
 
           <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>

@@ -35,6 +35,7 @@ const savedProbeRows = (watched: Record<string, number> = {}) =>
 
 const chamberAlertOn: NotificationSettings = {
   chamber: { enabled: true, low: 225, high: 275 },
+  fallingTemperature: { enabled: false, dropDegrees: 10, overMinutes: 10 },
   probeTarget: { enabled: false, probes: probeRows() },
   smokeComplete: { enabled: false },
   headsUp: { enabled: false },
@@ -1123,6 +1124,138 @@ describe('NotificationsCard', () => {
           'You will be told once about each of Bottom Meat 20 minutes before 170°F.'
         )
       );
+    });
+  });
+  /**
+   * The Falling Temperature alert: the early warning that the fire is running
+   * out of fuel, with its own switch and the two numbers that say what "falling"
+   * means on this smoker.
+   */
+  describe('the Falling Temperature alert', () => {
+    const fallingOn: NotificationSettings = {
+      ...chamberAlertOn,
+      chamber: { enabled: false, low: 225, high: 275 },
+      fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
+    };
+
+    test('reveals the two fields only while the alert is switched on', async () => {
+      const backend = createFakeBackend();
+
+      renderCard(backend);
+
+      const toggle = await screen.findByLabelText('Falling Temperature');
+      expect(screen.queryByLabelText('Drop (°F)')).not.toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      expect(await screen.findByLabelText('Drop (°F)')).toBeInTheDocument();
+      expect(screen.getByLabelText('Over (minutes)')).toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      await waitFor(() => expect(screen.queryByLabelText('Drop (°F)')).not.toBeInTheDocument());
+    });
+
+    test('states in plain language what the configuration will do, and what an off alert will not', async () => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      renderCard(backend);
+
+      const summary = await screen.findByTestId('settings-falling-temperature-summary');
+      await waitFor(() =>
+        expect(summary).toHaveTextContent(
+          'You will be told when the chamber has fallen 10°F or more over 10 minutes. One alert per decline.'
+        )
+      );
+
+      fireEvent.click(screen.getByLabelText('Falling Temperature'));
+
+      await waitFor(() =>
+        expect(summary).toHaveTextContent(
+          'Off — you will not be told when the chamber starts falling.'
+        )
+      );
+    });
+
+    test('persists an edited sensitivity when the settings page is left', async () => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      const { unmount } = renderCard(backend);
+
+      fireEvent.change(await screen.findByLabelText('Drop (°F)'), { target: { value: '25' } });
+      fireEvent.change(screen.getByLabelText('Over (minutes)'), { target: { value: '45' } });
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, dropDegrees: 25, overMinutes: 45 },
+        })
+      );
+    });
+
+    /**
+     * The page saves the whole document when it is left, and the backend
+     * refuses a value outside the bounds — so a rejected keystroke would take
+     * the edits made beside it down with it, silently. The row keeps the number
+     * it had instead.
+     */
+    test.each([
+      ['a fall shallower than the smallest on offer', 'Drop (°F)', '2'],
+      ['a fall deeper than the largest on offer', 'Drop (°F)', '250'],
+      ['a fall that is not a whole number of degrees', 'Drop (°F)', '12.5'],
+      ['a span shorter than the shortest on offer', 'Over (minutes)', '2'],
+      ['a span longer than the longest on offer', 'Over (minutes)', '90'],
+      ['a span that is not a whole number of minutes', 'Over (minutes)', '12.5'],
+      ['a field cleared mid-edit', 'Drop (°F)', ''],
+    ])('keeps the previous value for %s', async (_case, label, typed) => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      const { unmount } = renderCard(backend);
+
+      fireEvent.change(await screen.findByLabelText(label), { target: { value: typed } });
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
+        })
+      );
+    });
+
+    // A cook who only wants telling that the fire is dying switches this on and
+    // nothing else, so it has to be a gesture that asks for permission too.
+    test('switching it on asks permission and subscribes this browser', async () => {
+      const backend = createFakeBackend({ notifications: { publicKey: 'BRuntimeKey' } });
+      const port = createFakePushPort({ permission: 'default', onRequest: 'granted' });
+
+      renderCard(backend, port);
+
+      fireEvent.click(await screen.findByLabelText('Falling Temperature'));
+
+      await waitFor(() =>
+        expect(backend.store.notifications.subscriptions).toEqual([browserSubscription])
+      );
+      expect(port.calls).toEqual(['requestPermission', 'subscribe']);
+      expect(port.subscribedWith).toEqual(['BRuntimeKey']);
+    });
+
+    // And the same gap as the other alerts: switched on from another device, it
+    // reaches this browser already on, with no off→on toggle left to prompt.
+    test('offers the way in when it is the alert already switched on', async () => {
+      const backend = createFakeBackend({
+        appSettings: { settings: fallingOn },
+        notifications: { publicKey: 'BRuntimeKey' },
+      });
+      const port = createFakePushPort({ permission: 'default', onRequest: 'granted' });
+
+      renderCard(backend, port);
+
+      const banner = await screen.findByTestId('settings-push-not-enabled');
+      fireEvent.click(within(banner).getByRole('button', { name: /turn on/i }));
+
+      await waitFor(() =>
+        expect(backend.store.notifications.subscriptions).toEqual([browserSubscription])
+      );
+      expect(port.calls).toEqual(['requestPermission', 'subscribe']);
     });
   });
 });

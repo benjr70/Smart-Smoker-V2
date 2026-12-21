@@ -79,6 +79,7 @@ const seededRatingNoId: rating = {
 
 const seededNotifications: NotificationSettings = {
   chamber: { enabled: true, low: 225, high: 275 },
+  fallingTemperature: { enabled: true, dropDegrees: 15, overMinutes: 20 },
   probeTarget: {
     enabled: true,
     probes: [
@@ -206,6 +207,7 @@ const projectedRatingCreateBody = {
 // backend's strict DTO accepts neither a name nor a partial list.
 const projectedNotificationsBody = {
   chamber: { enabled: true, low: 225, high: 275 },
+  fallingTemperature: { enabled: true, dropDegrees: 15, overMinutes: 20 },
   probeTarget: {
     enabled: true,
     probes: [
