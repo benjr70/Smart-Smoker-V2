@@ -10,12 +10,14 @@
  * The four temperature readings, each in its own colour, so a name and the
  * number beside it identify the probe they belong to at a glance.
  *
- * These are not the colours a reading is drawn in beside a chart: a row that
- * sits above the plot takes the chart's own line colour for its reading, so the
- * row and the curve are one colour and the one can be matched to the other.
- * These are for the readings that stand on their own — the touchscreen's home
- * screen, a stamp on a note, a figure in the statistics — where there is no line
- * to agree with.
+ * These are not the colours a reading is drawn in beside a chart: the web
+ * client's smoke rows sit above a plot and take the chart's own line colour for
+ * their reading, so the row and the curve are one colour and the one can be
+ * matched to the other. These are for the readings that stand on their own — a
+ * stamp on a note, a figure in the statistics — where there is no line to agree
+ * with. The touchscreen's home screen is the exception that has not been moved:
+ * it reads in these colours beside a chart that draws in the chart set, so its
+ * rows and its curves do not yet agree.
  *
  * A palette carries its own set because the colours have to be read against that
  * palette's surfaces: the light set is dark ink on a white card, and reusing it

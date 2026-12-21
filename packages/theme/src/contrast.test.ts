@@ -75,12 +75,12 @@ describe.each(palettes)('%s', (_scheme, tokens) => {
   });
 
   /**
-   * Each temperature reading is named and read in the colour of its own probe.
-   * Those are readings — the numbers an operator checks mid-cook — not chart
-   * furniture, so they have to be legible on every surface a screen puts them
-   * on. They are only ever set large and bold, which is the threshold they are
-   * held to; the light set is the one the product has always shown, and it is
-   * the dark half this pins down.
+   * The readings that stand on their own — a stamp on a note, a figure in the
+   * statistics, the touchscreen's home screen — are named and read in the colour
+   * of their own probe. Those are text, not chart furniture, so they have to be
+   * legible on every surface a screen puts them on. They are only ever set large
+   * and bold, which is the threshold they are held to; the light set is the one
+   * the product has always shown, and it is the dark half this pins down.
    */
   it.each(surfacesOf(tokens))('reads every probe colour against %s', (_surface, surface) => {
     Object.values(tokens.probes).forEach(probe =>

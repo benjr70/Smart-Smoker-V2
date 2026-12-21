@@ -40,8 +40,9 @@ export function TemperatureRow({
   placeholder,
   value,
 }: TemperatureRowProps): JSX.Element {
-  // Through the chart's own palette rather than off the theme directly, so a row
-  // mounted under a bare `createTheme()` falls back where the chart does.
+  // Through the chart's own palette rather than off `theme.design.chart`, so the
+  // row resolves its colour by the one rule the chart beside it resolves its
+  // lines by — there is no second path by which the two could come out different.
   const colour = useChartPalette()[channel];
 
   return (
