@@ -823,6 +823,60 @@ describe('NotificationsService', () => {
           jest.useRealTimers();
         }
       });
+
+      /**
+       * And that bookkeeping belongs to the cook it was kept for. A cook that
+       * ended on its way down, having already said so, leaves a decline marked
+       * as announced; read onto the next cook, the fall this one is in would be
+       * taken for that same decline and go unmentioned through the first fuel
+       * run-out of the cook.
+       */
+      it('judges a new cook by its own readings, whatever decline the last one ended in', async () => {
+        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        try {
+          alertState.seed({
+            smokeId: 'finished-smoke',
+            chamberArmed: false,
+            chamberOutOfRangeSince: null,
+            chamberAlertSent: false,
+            chamberFallingSince: new Date('2026-08-01T22:00:00Z'),
+            chamberFallingAlertSent: true,
+            probeTargetsReached: [],
+            smokeCompleteProbesDone: [],
+            smokeCompleteFired: false,
+            headsUpCounters: {},
+            headsUpFired: [],
+            offScheduleTicks: 0,
+            offScheduleDirection: null,
+            offScheduleFired: false,
+          });
+          activeCook.pointAt(attachedCook({ _id: 'fresh-smoke' }, true));
+          recordSeries([
+            ['2026-08-02T10:00:00Z', '250'],
+            ['2026-08-02T10:20:00Z', '250'],
+            ['2026-08-02T10:30:00Z', '235'],
+          ]);
+          temps.getLatestCurrentTemp.mockResolvedValue(chamberAt('235'));
+
+          jest.setSystemTime(new Date('2026-08-02T10:30:00Z'));
+          await service.checkAlerts();
+
+          // This cook's decline starts now, not whenever the last one's did.
+          expect(alertState.stored()).toMatchObject({
+            smokeId: 'fresh-smoke',
+            chamberFallingSince: new Date('2026-08-02T10:30:00Z'),
+            chamberFallingAlertSent: false,
+          });
+          expect(pushDispatcher.notify).not.toHaveBeenCalled();
+
+          jest.setSystemTime(new Date('2026-08-02T10:33:00Z'));
+          await service.checkAlerts();
+
+          expect(pushDispatcher.notify).toHaveBeenCalledTimes(1);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
     });
 
     // The previous implementation rewrote the whole settings document on every
@@ -847,8 +901,11 @@ describe('NotificationsService', () => {
         chamberArmed: true,
         chamberOutOfRangeSince: new Date('2020-01-01T00:00:00Z'),
         chamberAlertSent: false,
-        chamberFallingSince: null,
-        chamberFallingAlertSent: false,
+        // The last cook ended on its way down, having already said so. Carried
+        // over, this cook would stay silent through its first fuel run-out: the
+        // alert speaks again only once the chamber has levelled off.
+        chamberFallingSince: new Date('2020-01-01T00:00:00Z'),
+        chamberFallingAlertSent: true,
         probeTargetsReached: ['probe1'],
         smokeCompleteProbesDone: ['probe1'],
         smokeCompleteFired: true,
@@ -868,6 +925,10 @@ describe('NotificationsService', () => {
         smokeId: 'fresh-smoke',
         chamberArmed: false,
         chamberOutOfRangeSince: null,
+        // Including everything the falling-temperature alert had banked, so
+        // this cook is judged from its own readings.
+        chamberFallingSince: null,
+        chamberFallingAlertSent: false,
         // The fired-once markers go with it: the same probe has to be able to
         // announce itself again on this cook, and this cook has to be able to
         // complete on its own account.
