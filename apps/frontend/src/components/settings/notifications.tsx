@@ -160,10 +160,10 @@ const readTemperatureInput = (raw: string, fallback: number): number => {
  * to hold for; the ceilings are a drop no cook would call a trend, and an hour,
  * past which the pit has cooled rather than started cooling.
  */
-export const MIN_FALL_DEGREES = 5;
-export const MAX_FALL_DEGREES = 100;
-export const MIN_FALL_OVER_MINUTES = 5;
-export const MAX_FALL_OVER_MINUTES = 60;
+export const MIN_DROP_DEGREES = 5;
+export const MAX_DROP_DEGREES = 100;
+export const MIN_OVER_MINUTES = 5;
+export const MAX_OVER_MINUTES = 60;
 
 /**
  * What one of the Falling Temperature fields is worth saving as: a whole number
@@ -480,15 +480,15 @@ export function NotificationsCard(): JSX.Element {
                   editFallingTemperature(
                     'dropDegrees',
                     event.target.value,
-                    MIN_FALL_DEGREES,
-                    MAX_FALL_DEGREES
+                    MIN_DROP_DEGREES,
+                    MAX_DROP_DEGREES
                   )
                 }
                 onBlur={() => settleFallingTemperature('dropDegrees')}
                 inputProps={{
                   'data-testid': 'settings-falling-drop',
-                  min: MIN_FALL_DEGREES,
-                  max: MAX_FALL_DEGREES,
+                  min: MIN_DROP_DEGREES,
+                  max: MAX_DROP_DEGREES,
                 }}
                 sx={{ width: '50%' }}
               />
@@ -502,15 +502,15 @@ export function NotificationsCard(): JSX.Element {
                   editFallingTemperature(
                     'overMinutes',
                     event.target.value,
-                    MIN_FALL_OVER_MINUTES,
-                    MAX_FALL_OVER_MINUTES
+                    MIN_OVER_MINUTES,
+                    MAX_OVER_MINUTES
                   )
                 }
                 onBlur={() => settleFallingTemperature('overMinutes')}
                 inputProps={{
                   'data-testid': 'settings-falling-over',
-                  min: MIN_FALL_OVER_MINUTES,
-                  max: MAX_FALL_OVER_MINUTES,
+                  min: MIN_OVER_MINUTES,
+                  max: MAX_OVER_MINUTES,
                 }}
                 sx={{ width: '50%' }}
               />

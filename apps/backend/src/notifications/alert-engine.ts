@@ -243,9 +243,13 @@ export interface AlertEvaluation {
 export interface AlertEvaluationInput {
   reading: AlertReading;
   /**
-   * What the chamber read `overMinutes` ago in this cook, or `null`/absent
-   * where it read nothing that long ago — the cook's first minutes, a reading
-   * the smoker never produced, or the alert being off and the lookup skipped.
+   * What the chamber read `overMinutes` ago in this cook, or `null` where it
+   * read nothing that long ago — the cook's first minutes, a reading the
+   * smoker never produced, or the alert being off and the lookup skipped.
+   *
+   * Stated on every tick, like everything else here: "nothing that old" is a
+   * finding the caller makes, and a caller that simply forgot to look would
+   * otherwise pass for one that looked and found nothing.
    *
    * One earlier reading rather than the window between: the rule compares the
    * chamber against its own past and nothing else, and a cook's series holds a
@@ -255,7 +259,7 @@ export interface AlertEvaluationInput {
    * this tick's settings carry, which is also the span the alert names — and
    * finding it is a database read, which is exactly what this engine keeps out.
    */
-  chamberEarlier?: number | null;
+  chamberEarlier: number | null;
   /**
    * How many minutes each watched probe is projected to be from its target,
    * by slot.

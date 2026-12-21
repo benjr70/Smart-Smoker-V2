@@ -305,6 +305,7 @@ describe('alert engine — chamber temperature alert', () => {
 
     const evaluation = evaluateAlerts({
       reading: { chamberTemp: 240, probeTemps: { probe1: 210 } },
+      chamberEarlier: null,
       settings,
       state,
       names: COOK_NAMES,
@@ -1175,6 +1176,7 @@ const runPlan = (
   ticks.forEach((tick, index) => {
     const evaluation = evaluateAlerts({
       reading: { chamberTemp: null, probeTemps: {} },
+      chamberEarlier: null,
       servePlan: tick
         ? { verdict: tick[0], slackMinutes: tick[1] }
         : // No plan at all: this cook was never given a serve time, or the

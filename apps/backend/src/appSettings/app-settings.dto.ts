@@ -16,11 +16,11 @@ import {
 } from 'class-validator';
 import {
   MAX_DRIFT_MIN,
-  MAX_FALL_DEGREES,
-  MAX_FALL_OVER_MINUTES,
+  MAX_DROP_DEGREES,
+  MAX_OVER_MINUTES,
   MIN_DRIFT_MIN,
-  MIN_FALL_DEGREES,
-  MIN_FALL_OVER_MINUTES,
+  MIN_DROP_DEGREES,
+  MIN_OVER_MINUTES,
   TargetSource,
 } from './app-settings.schema';
 import { AppearanceMode, ColorScheme } from './appearance';
@@ -59,19 +59,19 @@ export class FallingTemperatureAlertDto {
   @IsBoolean()
   enabled: boolean;
 
-  @ApiProperty({ minimum: MIN_FALL_DEGREES, maximum: MAX_FALL_DEGREES })
+  @ApiProperty({ minimum: MIN_DROP_DEGREES, maximum: MAX_DROP_DEGREES })
   @IsInt()
-  @Min(MIN_FALL_DEGREES)
-  @Max(MAX_FALL_DEGREES)
+  @Min(MIN_DROP_DEGREES)
+  @Max(MAX_DROP_DEGREES)
   dropDegrees: number;
 
   @ApiProperty({
-    minimum: MIN_FALL_OVER_MINUTES,
-    maximum: MAX_FALL_OVER_MINUTES,
+    minimum: MIN_OVER_MINUTES,
+    maximum: MAX_OVER_MINUTES,
   })
   @IsInt()
-  @Min(MIN_FALL_OVER_MINUTES)
-  @Max(MAX_FALL_OVER_MINUTES)
+  @Min(MIN_OVER_MINUTES)
+  @Max(MAX_OVER_MINUTES)
   overMinutes: number;
 }
 

@@ -41,12 +41,12 @@ export const ChamberAlertSettingsSchema =
  * for; the ceilings are a drop no cook would call a trend and an hour, past
  * which the pit has cooled rather than started cooling.
  */
-export const DEFAULT_FALL_DEGREES = 10;
-export const MIN_FALL_DEGREES = 5;
-export const MAX_FALL_DEGREES = 100;
-export const DEFAULT_FALL_OVER_MINUTES = 10;
-export const MIN_FALL_OVER_MINUTES = 5;
-export const MAX_FALL_OVER_MINUTES = 60;
+export const DEFAULT_DROP_DEGREES = 10;
+export const MIN_DROP_DEGREES = 5;
+export const MAX_DROP_DEGREES = 100;
+export const DEFAULT_OVER_MINUTES = 10;
+export const MIN_OVER_MINUTES = 5;
+export const MAX_OVER_MINUTES = 60;
 
 /**
  * The Falling Temperature alert: told when the chamber starts a sustained
@@ -68,16 +68,16 @@ export class FallingTemperatureAlertSettings {
    * sensitivity above, so a change to it reaches newly written documents rather
    * than being contradicted here.
    */
-  @ApiProperty({ minimum: MIN_FALL_DEGREES, maximum: MAX_FALL_DEGREES })
-  @Prop({ default: DEFAULT_FALL_DEGREES })
+  @ApiProperty({ minimum: MIN_DROP_DEGREES, maximum: MAX_DROP_DEGREES })
+  @Prop({ default: DEFAULT_DROP_DEGREES })
   dropDegrees: number;
 
   /** The span that fall is measured over, in minutes. */
   @ApiProperty({
-    minimum: MIN_FALL_OVER_MINUTES,
-    maximum: MAX_FALL_OVER_MINUTES,
+    minimum: MIN_OVER_MINUTES,
+    maximum: MAX_OVER_MINUTES,
   })
-  @Prop({ default: DEFAULT_FALL_OVER_MINUTES })
+  @Prop({ default: DEFAULT_OVER_MINUTES })
   overMinutes: number;
 }
 

@@ -2,8 +2,8 @@ import {
   ApplicationSettings,
   DEFAULT_AUTO_STOP_IDLE_HOURS,
   DEFAULT_DRIFT_MIN,
-  DEFAULT_FALL_DEGREES,
-  DEFAULT_FALL_OVER_MINUTES,
+  DEFAULT_DROP_DEGREES,
+  DEFAULT_OVER_MINUTES,
   DEFAULT_WRAP_TEMP,
   FallingTemperatureAlertSettings,
   ProbeTargetEntry,
@@ -57,8 +57,8 @@ export const DEFAULT_SERVE_PLAN: ServePlanSettings = {
  */
 export const DEFAULT_FALLING_TEMPERATURE: FallingTemperatureAlertSettings = {
   enabled: false,
-  dropDegrees: DEFAULT_FALL_DEGREES,
-  overMinutes: DEFAULT_FALL_OVER_MINUTES,
+  dropDegrees: DEFAULT_DROP_DEGREES,
+  overMinutes: DEFAULT_OVER_MINUTES,
 };
 
 /**
@@ -90,12 +90,12 @@ export {
  * settings page, the DTO and this module's fallback all read the one set.
  */
 export {
-  DEFAULT_FALL_DEGREES,
-  DEFAULT_FALL_OVER_MINUTES,
-  MAX_FALL_DEGREES,
-  MAX_FALL_OVER_MINUTES,
-  MIN_FALL_DEGREES,
-  MIN_FALL_OVER_MINUTES,
+  DEFAULT_DROP_DEGREES,
+  DEFAULT_OVER_MINUTES,
+  MAX_DROP_DEGREES,
+  MAX_OVER_MINUTES,
+  MIN_DROP_DEGREES,
+  MIN_OVER_MINUTES,
 } from './app-settings.schema';
 
 /**
