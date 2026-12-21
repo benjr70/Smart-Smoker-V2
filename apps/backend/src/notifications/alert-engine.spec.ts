@@ -3,6 +3,7 @@ import {
   AlertNames,
   AlertRuntimeState,
   ChamberAlertSettings,
+  FallingTemperatureAlertSettings,
   HeadsUpAlertSettings,
   OFF_SCHEDULE_CONFIRMING_TICKS,
   ProbeTargetAlertSettings,
@@ -80,6 +81,7 @@ const runCook = (
   >,
   options: {
     chamber?: ChamberAlertSettings;
+    fallingTemperature?: FallingTemperatureAlertSettings;
     probeTarget?: ProbeTargetAlertSettings;
     smokeComplete?: SmokeCompleteAlertSettings;
     headsUp?: HeadsUpAlertSettings;
@@ -88,10 +90,23 @@ const runCook = (
   } = {},
 ) => {
   let state = options.state ?? initialAlertRuntimeState();
+  const fallingTemperature = options.fallingTemperature ?? fallingOff();
   const bodies: string[] = [];
+  // The readings this cook has taken so far, as the stored series holds them.
+  // The falling rule is handed the chamber's own past — the service looks it up
+  // in the temperature series — so the harness plays the series here rather
+  // than making every test state the earlier reading it already wrote down.
+  const taken: Array<[number, number | null]> = [];
   readings.forEach(([minutes, chamberTemp, probeTemps, etaMinutes]) => {
+    const lookback = minutes - fallingTemperature.overMinutes;
+    const earlier = [...taken]
+      .reverse()
+      .find(([takenAt]) => takenAt <= lookback);
     const evaluation = evaluateAlerts({
       reading: { chamberTemp, probeTemps: probeTemps ?? {} },
+      // Absent where this cook has no reading that old at all: its first
+      // minutes, where there is nothing to compare against yet.
+      chamberEarlier: earlier ? earlier[1] : null,
       etaMinutes: etaMinutes ?? {},
       settings: {
         chamber: options.chamber ?? chamberRange(),
@@ -99,6 +114,7 @@ const runCook = (
         // Off unless a test asks for it, exactly as an installation that has
         // never configured it reads — so the chamber and probe cases below are
         // about the rule they name and nothing else.
+        fallingTemperature,
         smokeComplete: options.smokeComplete ?? { enabled: false },
         headsUp: options.headsUp ?? { enabled: false },
         servePlan: servePlanOn({ enabled: false, driftAlert: false }),
@@ -107,11 +123,46 @@ const runCook = (
       names: options.names ?? COOK_NAMES,
       now: minutesAfterStart(minutes),
     });
+    taken.push([minutes, chamberTemp]);
     bodies.push(...evaluation.notifications.map((sent) => sent.body));
     state = evaluation.state;
   });
   return { bodies, state };
 };
+
+/** The Falling Temperature alert at the sensitivity an installation ships. */
+const fallingOff = (
+  overrides: Partial<FallingTemperatureAlertSettings> = {},
+): FallingTemperatureAlertSettings => ({
+  enabled: false,
+  dropDegrees: 10,
+  overMinutes: 10,
+  ...overrides,
+});
+
+/** The same alert, switched on. */
+const fallingOn = (
+  overrides: Partial<FallingTemperatureAlertSettings> = {},
+): FallingTemperatureAlertSettings => fallingOff({ enabled: true, ...overrides });
+
+/**
+ * Feed a cook's chamber to the engine with only the Falling Temperature alert
+ * listening, so these tests read as the shape of a fire going out rather than
+ * as two chamber rules talking over each other. Each entry is
+ * `[minutes since the cook started, chamber °F]`.
+ */
+const runFalling = (
+  readings: Array<[number, number | null]>,
+  options: {
+    fallingTemperature?: Partial<FallingTemperatureAlertSettings>;
+    state?: AlertRuntimeState;
+  } = {},
+) =>
+  runCook(readings, {
+    chamber: chamberRange({ enabled: false }),
+    fallingTemperature: fallingOn(options.fallingTemperature),
+    state: options.state,
+  });
 
 describe('alert engine — chamber temperature alert', () => {
   it('stays silent through a preheat that has never reached the range, however cold and however long', () => {
@@ -230,6 +281,7 @@ describe('alert engine — chamber temperature alert', () => {
   it('leaves the settings and the state it was handed untouched, answering with a new state', () => {
     const settings = {
       chamber: chamberRange(),
+      fallingTemperature: fallingOn(),
       probeTarget: watching({ probe1: 203 }),
       smokeComplete: { enabled: true },
       headsUp: { enabled: true },
@@ -247,6 +299,7 @@ describe('alert engine — chamber temperature alert', () => {
 
     expect(settings).toEqual({
       chamber: chamberRange(),
+      fallingTemperature: fallingOn(),
       probeTarget: watching({ probe1: 203 }),
       smokeComplete: { enabled: true },
       headsUp: { enabled: true },
@@ -254,6 +307,35 @@ describe('alert engine — chamber temperature alert', () => {
     });
     expect(state).toEqual(initialAlertRuntimeState());
     expect(evaluation.state.chamberArmed).toBe(true);
+  });
+});
+
+describe('alert engine — falling temperature alert', () => {
+  it('tells the cook once the chamber has been falling by the configured amount for the sustained window, and not before', () => {
+    // A fire running out of fuel: ten minutes holding 250°F, then 1.5°F a
+    // minute down. The fall first measures 10°F over 10 minutes at minute 18,
+    // and is announced two minutes later — still 10°F above the Temperature
+    // Alert's low bound, which is the whole point of this alert.
+    const { bodies } = runFalling([
+      [0, 250],
+      [2, 250],
+      [4, 250],
+      [6, 250],
+      [8, 250],
+      [10, 250],
+      [12, 247],
+      [14, 244],
+      [16, 241],
+      [18, 238],
+      [20, 235],
+      [22, 232],
+      [24, 229],
+      [26, 226],
+    ]);
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 235°F.',
+    ]);
   });
 });
 
@@ -858,6 +940,7 @@ const runPlan = (
         // Every other rule off, so what these tests read is the off-schedule
         // rule and nothing else.
         chamber: chamberRange({ enabled: false }),
+        fallingTemperature: fallingOff(),
         probeTarget: watching({}, { enabled: false }),
         smokeComplete: { enabled: false },
         headsUp: { enabled: false },

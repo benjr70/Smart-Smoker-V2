@@ -20,6 +20,22 @@ export interface ChamberAlertSettings {
 }
 
 /**
+ * The user-owned Falling Temperature alert: the early warning that the fire is
+ * running out of fuel, told before the chamber has dropped far enough to trip
+ * the range alert's low bound.
+ *
+ * It describes a trend rather than a threshold, so it carries a fall and the
+ * span that fall is measured over instead of a range.
+ */
+export interface FallingTemperatureAlertSettings {
+  enabled: boolean;
+  /** How many °F below its earlier reading the chamber has to have fallen. */
+  dropDegrees: number;
+  /** The span that fall is measured over, in minutes. */
+  overMinutes: number;
+}
+
+/**
  * One probe the cook may be watching. Stored by slot rather than by name: the
  * name belongs to the cook (and changes with it), the slot belongs to the
  * smoker.
@@ -104,6 +120,7 @@ export interface ServePlanAlertSettings {
 /** The user-owned notification settings the engine reads. */
 export interface AlertSettings {
   chamber: ChamberAlertSettings;
+  fallingTemperature: FallingTemperatureAlertSettings;
   probeTarget: ProbeTargetAlertSettings;
   smokeComplete: SmokeCompleteAlertSettings;
   headsUp: HeadsUpAlertSettings;
@@ -135,6 +152,21 @@ export interface AlertRuntimeState {
   chamberOutOfRangeSince: Date | null;
   /** Whether the current excursion has already alerted. */
   chamberAlertSent: boolean;
+  /**
+   * When the chamber was first found falling by the configured amount; `null`
+   * while it is holding, rising, or falling by less than that.
+   *
+   * The sustained window is measured from here exactly as the range alert's is,
+   * so a lid opened to spritz or wrap — a fall of the same shape, over in a
+   * minute — pages nobody.
+   */
+  chamberFallingSince: Date | null;
+  /**
+   * Whether the decline the chamber is currently in has already been
+   * announced. Cleared by a tick that finds the chamber no longer falling, so a
+   * second fuel run-out later in the same cook is news again.
+   */
+  chamberFallingAlertSent: boolean;
   /**
    * The slots whose target has already been announced this session. Scoped to
    * the session by the caller, so clearing a smoke lets the same probe alert
@@ -211,6 +243,20 @@ export interface AlertEvaluation {
 export interface AlertEvaluationInput {
   reading: AlertReading;
   /**
+   * What the chamber read `overMinutes` ago in this cook, or `null`/absent
+   * where it read nothing that long ago — the cook's first minutes, a reading
+   * the smoker never produced, or the alert being off and the lookup skipped.
+   *
+   * One earlier reading rather than the window between: the rule compares the
+   * chamber against its own past and nothing else, and a cook's series holds a
+   * reading a second, so handing in an hour of them would be thousands of rows
+   * read every thirty seconds to answer a question about two of them. The
+   * lookback moment is the caller's to find — it reads the same `overMinutes`
+   * this tick's settings carry, which is also the span the alert names — and
+   * finding it is a database read, which is exactly what this engine keeps out.
+   */
+  chamberEarlier?: number | null;
+  /**
    * How many minutes each watched probe is projected to be from its target,
    * by slot.
    *
@@ -241,6 +287,8 @@ export const initialAlertRuntimeState = (): AlertRuntimeState => ({
   chamberArmed: false,
   chamberOutOfRangeSince: null,
   chamberAlertSent: false,
+  chamberFallingSince: null,
+  chamberFallingAlertSent: false,
   probeTargetsReached: [],
   smokeCompleteProbesDone: [],
   smokeCompleteFired: false,
@@ -345,6 +393,91 @@ const evaluateChamber = (input: AlertEvaluationInput): AlertEvaluation => {
       ...state,
       chamberOutOfRangeSince: since,
       chamberAlertSent: true,
+    },
+  };
+};
+
+/**
+ * The Falling Temperature rule: the chamber is on its way down, told before the
+ * range alert's low bound would catch it.
+ *
+ * A rule of its own rather than a second opinion inside the range rule: either
+ * alert may be on without the other, neither silences the other, and a cook
+ * whose chamber is both falling and already below its low bound is told both
+ * things — they are different news, and the second one is not a repeat.
+ */
+const evaluateFallingTemperature = (
+  input: AlertEvaluationInput,
+  state: AlertRuntimeState,
+): AlertEvaluation => {
+  const { enabled, dropDegrees, overMinutes } =
+    input.settings.fallingTemperature;
+  // Not in a decline: nothing banked and nothing spent. Every way out of one
+  // lands here, and each of them re-arms the alert for the next.
+  const steady = {
+    ...state,
+    chamberFallingSince: null,
+    chamberFallingAlertSent: false,
+  };
+  // Inert, and inert all the way down: an alert switched off banks no part of
+  // the sustained window, so switching it on part-way down a decline judges the
+  // chamber from that moment instead of firing on its first tick.
+  if (!enabled) {
+    return { notifications: [], state: steady };
+  }
+
+  const chamberTemp = input.reading.chamberTemp;
+  const earlier = input.chamberEarlier;
+  // No opinion, which is not the same as "not falling": a tick the smoker
+  // reported nothing for, and the cook's first minutes before there is any
+  // earlier reading to compare against, leave the bookkeeping exactly as it is
+  // — neither firing, nor counting towards the window, nor re-arming a decline
+  // that may still be under way.
+  if (
+    chamberTemp === null ||
+    !Number.isFinite(chamberTemp) ||
+    earlier === null ||
+    earlier === undefined ||
+    !Number.isFinite(earlier)
+  ) {
+    return { notifications: [], state };
+  }
+
+  const drop = earlier - chamberTemp;
+  if (drop < dropDegrees) {
+    return { notifications: [], state: steady };
+  }
+
+  const since = state.chamberFallingSince ?? input.now;
+  // One alert per decline. Only levelling off or recovering clears this, so a
+  // fire that keeps dying tells the cook once rather than every thirty seconds.
+  if (
+    state.chamberFallingAlertSent ||
+    input.now.getTime() - since.getTime() < SUSTAINED_EXCURSION_MS
+  ) {
+    return {
+      notifications: [],
+      state: {
+        ...state,
+        chamberFallingSince: since,
+        chamberFallingAlertSent: state.chamberFallingAlertSent,
+      },
+    };
+  }
+
+  return {
+    notifications: [
+      {
+        title: ALERT_TITLE,
+        body: `${input.names.chamber} is falling: down ${formatTemp(
+          drop,
+        )} in the last ${overMinutes} minutes, now ${formatTemp(chamberTemp)}.`,
+      },
+    ],
+    state: {
+      ...state,
+      chamberFallingSince: since,
+      chamberFallingAlertSent: true,
     },
   };
 };
@@ -702,13 +835,15 @@ export const evaluateAlerts = (
   input: AlertEvaluationInput,
 ): AlertEvaluation => {
   const chamber = evaluateChamber(input);
-  const probes = evaluateProbeTargets(input, chamber.state);
+  const falling = evaluateFallingTemperature(input, chamber.state);
+  const probes = evaluateProbeTargets(input, falling.state);
   const complete = evaluateSmokeComplete(input, probes.state);
   const headsUp = evaluateHeadsUp(input, complete.state);
   const offSchedule = evaluateOffSchedule(input, headsUp.state);
   return {
     notifications: [
       ...chamber.notifications,
+      ...falling.notifications,
       ...probes.notifications,
       ...complete.notifications,
       ...headsUp.notifications,
