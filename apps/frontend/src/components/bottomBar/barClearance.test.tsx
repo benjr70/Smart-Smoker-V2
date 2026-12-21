@@ -116,9 +116,9 @@ describe('the space left for the bottom bar', () => {
   it('is painted above the content it is pinned over', () => {
     renderBar();
 
-    expect(Number(getComputedStyle(screen.getByTestId('bottom-bar')).zIndex)).toBeGreaterThanOrEqual(
-      appTheme.zIndex.appBar
-    );
+    expect(
+      Number(getComputedStyle(screen.getByTestId('bottom-bar')).zIndex)
+    ).toBeGreaterThanOrEqual(appTheme.zIndex.appBar);
   });
 
   /**
