@@ -192,6 +192,7 @@ export class AppSettingsService {
     (
       [
         'chamber',
+        'fallingTemperature',
         'probeTarget',
         'smokeComplete',
         'headsUp',

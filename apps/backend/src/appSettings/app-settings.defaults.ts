@@ -2,7 +2,10 @@ import {
   ApplicationSettings,
   DEFAULT_AUTO_STOP_IDLE_HOURS,
   DEFAULT_DRIFT_MIN,
+  DEFAULT_FALL_DEGREES,
+  DEFAULT_FALL_OVER_MINUTES,
   DEFAULT_WRAP_TEMP,
+  FallingTemperatureAlertSettings,
   ProbeTargetEntry,
   ServePlanSettings,
   TargetPresets,
@@ -45,6 +48,20 @@ export const DEFAULT_SERVE_PLAN: ServePlanSettings = {
 };
 
 /**
+ * The Falling Temperature alert an installation starts with: off, at 10°F over
+ * 10 minutes.
+ *
+ * Off like every other alert — a document written before this block existed has
+ * not asked to hear about a falling chamber — but carrying the sensitivity it
+ * would run at, so switching it on is one switch rather than three fields.
+ */
+export const DEFAULT_FALLING_TEMPERATURE: FallingTemperatureAlertSettings = {
+  enabled: false,
+  dropDegrees: DEFAULT_FALL_DEGREES,
+  overMinutes: DEFAULT_FALL_OVER_MINUTES,
+};
+
+/**
  * How long a cook still marked as smoking may go without a reading before it is
  * taken to be over, in hours.
  *
@@ -68,6 +85,20 @@ export {
 } from './app-settings.schema';
 
 /**
+ * The falling-chamber sensitivity and its bounds, re-exported for the same
+ * reason: each is declared beside the Mongoose field it defaults, and the
+ * settings page, the DTO and this module's fallback all read the one set.
+ */
+export {
+  DEFAULT_FALL_DEGREES,
+  DEFAULT_FALL_OVER_MINUTES,
+  MAX_FALL_DEGREES,
+  MAX_FALL_OVER_MINUTES,
+  MIN_FALL_DEGREES,
+  MIN_FALL_OVER_MINUTES,
+} from './app-settings.schema';
+
+/**
  * The settings an installation starts from.
  *
  * The old freeform notification rule documents are deliberately not migrated (no
@@ -78,6 +109,9 @@ export {
  */
 export const DEFAULT_APPLICATION_SETTINGS: ApplicationSettings = {
   chamber: { enabled: false, low: 225, high: 275 },
+  // Off, at the sensitivity it would run at: an installation upgrading into
+  // this slice has not asked to be told that its chamber is on the way down.
+  fallingTemperature: DEFAULT_FALLING_TEMPERATURE,
   probeTarget: {
     enabled: false,
     probes: PROBE_SLOTS.map((slot) => ({
@@ -174,6 +208,7 @@ export const withSettingsDefaults = (
   defaults: ApplicationSettings = DEFAULT_APPLICATION_SETTINGS,
 ): ApplicationSettings => {
   const chamber = stored?.chamber;
+  const fallingTemperature = stored?.fallingTemperature;
   const probeTarget = stored?.probeTarget;
   const smokeComplete = stored?.smokeComplete;
   const headsUp = stored?.headsUp;
@@ -187,6 +222,19 @@ export const withSettingsDefaults = (
       enabled: chamber?.enabled ?? defaults.chamber.enabled,
       low: chamber?.low ?? defaults.chamber.low,
       high: chamber?.high ?? defaults.chamber.high,
+    },
+    fallingTemperature: {
+      enabled:
+        fallingTemperature?.enabled ?? defaults.fallingTemperature.enabled,
+      // A document written before this block existed reads as the shipped
+      // sensitivity rather than as a fall of nothing over no time, which every
+      // reading would satisfy.
+      dropDegrees:
+        fallingTemperature?.dropDegrees ??
+        defaults.fallingTemperature.dropDegrees,
+      overMinutes:
+        fallingTemperature?.overMinutes ??
+        defaults.fallingTemperature.overMinutes,
     },
     probeTarget: {
       enabled: probeTarget?.enabled ?? defaults.probeTarget.enabled,
