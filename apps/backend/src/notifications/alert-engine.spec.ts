@@ -406,9 +406,9 @@ describe('alert engine — falling temperature alert', () => {
 
   it('says nothing until the cook has readings covering the whole span the fall is measured over', () => {
     // A cook lit from a chamber still warm from the last one: it is falling by
-    // more than the configured amount from its first minutes, but there is
-    // nothing ten minutes back to measure that against until minute 10 — and by
-    // then it is no longer falling.
+    // more than the configured amount from its first minutes, and says nothing,
+    // because no tick here has a reading ten minutes behind it to measure
+    // against — the cook is not that old yet.
     const { bodies } = runFalling([
       [0, 300],
       [2, 280],
@@ -514,6 +514,30 @@ describe('alert engine — falling temperature alert', () => {
       [26, 241],
       [28, 238],
       [30, null],
+      [32, 232],
+    ]);
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 232°F.',
+    ]);
+  });
+
+  it('has no opinion on a tick whose earlier reading is the one the smoker reported nothing for', () => {
+    // The same silence from the other end of the measurement: the chamber is
+    // readable at minute 30, but the reading ten minutes behind it is the gap in
+    // the series, so there is nothing to call that tick falling or level
+    // against. The banked window survives it and minute 32 speaks.
+    const { bodies } = runFalling([
+      [0, 250],
+      [4, 250],
+      [8, 250],
+      [12, 250],
+      [16, 250],
+      [20, null],
+      [22, 247],
+      [26, 241],
+      [28, 238],
+      [30, 232],
       [32, 232],
     ]);
 

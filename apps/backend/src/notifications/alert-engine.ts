@@ -314,9 +314,11 @@ export const initialAlertRuntimeState = (): AlertRuntimeState => ({
 export const HEADS_UP_CONFIRMING_TICKS = 2;
 
 /**
- * How long the chamber must stay out of range before it is worth telling the
- * cook about. Long enough that opening the lid to spritz or wrap does not
- * trigger an alert, short enough that a dying fire is still recoverable.
+ * How long the chamber must have been saying the same thing before it is worth
+ * telling the cook about — out of its range for the Temperature Alert, on its
+ * way down for the Falling Temperature one. Long enough that opening the lid to
+ * spritz or wrap does not trigger an alert, short enough that a dying fire is
+ * still recoverable.
  */
 export const SUSTAINED_EXCURSION_MS = 2 * 60 * 1000;
 
@@ -441,7 +443,6 @@ const evaluateFallingTemperature = (
     chamberTemp === null ||
     !Number.isFinite(chamberTemp) ||
     earlier === null ||
-    earlier === undefined ||
     !Number.isFinite(earlier)
   ) {
     return { notifications: [], state };

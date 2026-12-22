@@ -725,7 +725,7 @@ describe('NotificationsService', () => {
       });
 
       it('tells the cook the chamber is falling, measured against what it read the configured span ago', async () => {
-        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        jest.useFakeTimers({ doNotFake: ['performance'] } as never);
         try {
           recordSeries([
             ['2026-08-02T10:00:00Z', '250'],
@@ -759,7 +759,7 @@ describe('NotificationsService', () => {
       // ten minutes back to measure the chamber against, and the earliest
       // reading this cook has is not it.
       it('says nothing until the cook has readings covering the whole span', async () => {
-        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        jest.useFakeTimers({ doNotFake: ['performance'] } as never);
         try {
           recordSeries([
             ['2026-08-02T10:26:00Z', '300'],
@@ -802,7 +802,7 @@ describe('NotificationsService', () => {
       });
 
       it("keeps the decline it is in with the rest of the cook's bookkeeping", async () => {
-        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        jest.useFakeTimers({ doNotFake: ['performance'] } as never);
         try {
           recordSeries([
             ['2026-08-02T10:00:00Z', '250'],
@@ -832,7 +832,7 @@ describe('NotificationsService', () => {
        * run-out of the cook.
        */
       it('judges a new cook by its own readings, whatever decline the last one ended in', async () => {
-        jest.useFakeTimers({ doNotFake: ['performance'] } as any);
+        jest.useFakeTimers({ doNotFake: ['performance'] } as never);
         try {
           alertState.seed({
             smokeId: 'finished-smoke',
