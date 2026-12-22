@@ -42,6 +42,27 @@ const chamberAlertOn: NotificationSettings = {
   targetPresets: { beef: 203, pork: 195, poultry: 165, wrapTemp: 165 },
 };
 
+/**
+ * Typing into a field the way a browser delivers it: the cook selects what is
+ * there and types over it, so the first keystroke replaces the field's contents
+ * and every one after extends whatever is actually on screen.
+ *
+ * Setting the whole value in a single change event is what hid both the
+ * leading-digit bug and the banked-prefix one — 25 never existed on its way to
+ * 250. An empty value is a field cleared in one gesture, which is one keystroke.
+ */
+const type = (
+  field: HTMLInputElement,
+  value: string,
+  afterEach?: (shown: string, index: number) => void
+) => {
+  const keystrokes = value === '' ? [''] : value.split('');
+  keystrokes.forEach((_character, index) => {
+    fireEvent.change(field, { target: { value: value.slice(0, index + 1) } });
+    afterEach?.(field.value, index);
+  });
+};
+
 const browserSubscription: PushSubscriptionPayload = {
   endpoint: 'https://fcm.googleapis.com/fcm/send/browser-endpoint',
   expirationTime: null,
@@ -1138,6 +1159,33 @@ describe('NotificationsCard', () => {
       fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
     };
 
+    /**
+     * It is the same chamber the Temperature Alert is about, speaking earlier,
+     * so it reads as the second thing said about the chamber rather than as a
+     * fifth alert — which is only true while it is where the card puts it.
+     */
+    test('reads under the Temperature Alert and its summary', async () => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      renderCard(backend);
+
+      // The card renders its defaults first; this is the loaded document.
+      await screen.findByLabelText('Drop (°F)');
+
+      const card = screen.getByTestId('settings-notifications-card');
+      const order = [
+        'Temperature Alert',
+        'Off — you will not be told when the chamber drifts out of range.',
+        'Falling Temperature',
+        'Tell me when the chamber starts dropping.',
+        'You will be told when the chamber has fallen 10°F or more over 10 minutes.',
+        'Probe Target Reached',
+      ].map(text => (card.textContent ?? '').indexOf(text));
+
+      expect(order).not.toContain(-1);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+
     test('reveals the two fields only while the alert is switched on', async () => {
       const backend = createFakeBackend();
 
@@ -1212,14 +1260,7 @@ describe('NotificationsCard', () => {
       const { unmount } = renderCard(backend);
 
       const field = (await screen.findByLabelText(label)) as HTMLInputElement;
-      // The cook selects what is there and types over it: the first keystroke
-      // replaces the field's contents, the rest extend them.
-      typed.split('').forEach((digit, index) => {
-        fireEvent.change(field, {
-          target: { value: index === 0 ? digit : `${field.value}${digit}` },
-        });
-        expect(field.value).toBe(typed.slice(0, index + 1));
-      });
+      type(field, typed, (value, index) => expect(value).toBe(typed.slice(0, index + 1)));
 
       unmount();
 
@@ -1235,6 +1276,11 @@ describe('NotificationsCard', () => {
      * refuses a value outside the bounds — so a rejected keystroke would take
      * the edits made beside it down with it, silently. The row keeps the number
      * it had instead.
+     *
+     * Typed one digit at a time, as a browser delivers it: 250 passes through
+     * 25 and 12.5 passes through 12, and both of those are numbers these fields
+     * would save. The rejected value must not leave its own prefix behind as
+     * the setting.
      */
     test.each([
       ['a fall shallower than the smallest on offer', 'Drop (°F)', '2'],
@@ -1250,7 +1296,7 @@ describe('NotificationsCard', () => {
       const { unmount } = renderCard(backend);
 
       const field = (await screen.findByLabelText(label)) as HTMLInputElement;
-      fireEvent.change(field, { target: { value: typed } });
+      type(field, typed);
       // Leaving the field puts the kept number back under the caret, so what is
       // on screen after the edit is what a save would store.
       fireEvent.blur(field);
@@ -1260,6 +1306,40 @@ describe('NotificationsCard', () => {
 
       await waitFor(() =>
         expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
+        })
+      );
+    });
+
+    /**
+     * And the same when the page is left straight from the field, with no
+     * keystroke or tap in between to leave it first: the bottom bar takes the
+     * tap, the card unmounts and saves, and a value the backend would refuse
+     * must still not have been banked on its way through.
+     *
+     * The edits made beside it in that visit are the point — they are what a
+     * refused save would take down.
+     */
+    test.each([
+      ['a fall deeper than the largest on offer', '250'],
+      ['a fall that is not a whole number of degrees', '12.5'],
+    ])('keeps the previous value for %s when the page is left mid-edit', async (_case, typed) => {
+      const backend = createFakeBackend({
+        appSettings: {
+          settings: { ...fallingOn, chamber: { enabled: true, low: 225, high: 275 } },
+        },
+      });
+
+      const { unmount } = renderCard(backend);
+
+      fireEvent.change(await screen.findByLabelText('High'), { target: { value: '280' } });
+      type(screen.getByLabelText('Drop (°F)') as HTMLInputElement, typed);
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          chamber: { enabled: true, low: 225, high: 280 },
           fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
         })
       );

@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChamberAlertSettings,
   FallingTemperatureAlertSettings,
@@ -179,12 +179,69 @@ export const MAX_OVER_MINUTES = 60;
  * digit at a time and the first digit of almost every value these fields accept
  * is itself out of bounds: 25 begins as 2, which is below the shallowest fall
  * on offer. A field showing only numbers it would save cannot be typed into.
+ *
+ * This — a draft, bounds judged on the whole of it, and the displaced number
+ * given back — is the shape for a field the backend bounds. The chamber range
+ * and probe-lead fields beside it keep their simpler per-keystroke reads
+ * because nothing they can be typed as is refused: the range is validated as a
+ * number and nothing more, and an unparseable lead is a decision of its own.
  */
 const readBoundedWholeInput = (raw: string, min: number, max: number): number | null => {
   const parsed = Number(raw);
   const acceptable =
     raw.trim() !== '' && Number.isInteger(parsed) && parsed >= min && parsed <= max;
   return acceptable ? parsed : null;
+};
+
+/**
+ * One Falling Temperature field mid-edit: what it is showing, and the number it
+ * was showing when the editing began.
+ *
+ * The second half is what makes a rejected value cost nothing. A number is
+ * typed one digit at a time and the setting follows each keystroke it could
+ * save, so 250 banks 25 on its way past and 12.5 banks 12 — each a number these
+ * fields accept, and neither one the cook asked for. The field it was typed
+ * into remembers what it displaced, and puts it back the moment the finished
+ * value turns out to be one the alert cannot use.
+ */
+interface FieldEdit {
+  /** What the field is showing, exactly as typed. */
+  raw: string;
+  /** The setting this edit displaced, to be restored if it comes to nothing. */
+  displaced: number;
+}
+
+type FallingEdits = { dropDegrees: FieldEdit | null; overMinutes: FieldEdit | null };
+
+const NO_FALLING_EDITS: FallingEdits = { dropDegrees: null, overMinutes: null };
+
+/**
+ * The settings as they should be stored, with each unfinished Falling
+ * Temperature edit resolved: a field whose typed value the alert cannot use
+ * gives back the number it displaced.
+ *
+ * This runs on the save as well as on leaving a field, because the two are not
+ * the same gesture: a cook can type into a field and go straight to the bottom
+ * bar, and the page saves the whole document as it unmounts.
+ */
+export const settleFallingEdits = (
+  settings: NotificationSettings,
+  edits: FallingEdits
+): NotificationSettings => {
+  const settled = (field: 'dropDegrees' | 'overMinutes', min: number, max: number): number => {
+    const edit = edits[field];
+    return edit !== null && readBoundedWholeInput(edit.raw, min, max) === null
+      ? edit.displaced
+      : settings.fallingTemperature[field];
+  };
+  return {
+    ...settings,
+    fallingTemperature: {
+      ...settings.fallingTemperature,
+      dropDegrees: settled('dropDegrees', MIN_DROP_DEGREES, MAX_DROP_DEGREES),
+      overMinutes: settled('overMinutes', MIN_OVER_MINUTES, MAX_OVER_MINUTES),
+    },
+  };
 };
 
 /**
@@ -243,10 +300,15 @@ const readLeadEdit = (raw: string, probe: ProbeTargetEntry): Partial<ProbeTarget
 };
 
 export function NotificationsCard(): JSX.Element {
+  // Read by the save below, which is the closure this page unmounts with: the
+  // fields being typed into when the cook leaves are resolved as it goes out.
+  const fallingEdits = useRef<FallingEdits>(NO_FALLING_EDITS);
+
   const [settings, setSettings] = useCurrentResource<NotificationSettings>({
     initialValue: defaultNotificationSettings(),
     load: client => client.notifications.getSettings(),
-    save: (client, value) => client.notifications.saveSettings(value),
+    save: (client, value) =>
+      client.notifications.saveSettings(settleFallingEdits(value, fallingEdits.current)),
     loadErrorMessage: 'Could not load notification settings.',
     saveErrorMessage: 'Could not save notification settings.',
   });
@@ -263,15 +325,13 @@ export function NotificationsCard(): JSX.Element {
 
   /**
    * What each Falling Temperature field is showing while it is being typed
-   * into, or `null` when it is showing the saved number.
+   * into, or `null` when it is showing the stored number.
    *
-   * The draft is dropped when the field is left, so the number then on screen
+   * The edit is resolved when the field is left, so the number then on screen
    * is the one that will be stored — never a different one saved out of sight.
    */
-  const [fallingDraft, setFallingDraft] = useState<{
-    dropDegrees: string | null;
-    overMinutes: string | null;
-  }>({ dropDegrees: null, overMinutes: null });
+  const [fallingDraft, setFallingDraft] = useState<FallingEdits>(NO_FALLING_EDITS);
+  fallingEdits.current = fallingDraft;
 
   /** A keystroke in one of those fields: shown as typed, saved only if valid. */
   const editFallingTemperature = (
@@ -280,16 +340,30 @@ export function NotificationsCard(): JSX.Element {
     min: number,
     max: number
   ) => {
-    setFallingDraft(current => ({ ...current, [field]: raw }));
+    const displaced = fallingDraft[field]?.displaced ?? settings.fallingTemperature[field];
+    setFallingDraft(current => ({ ...current, [field]: { raw, displaced } }));
     const value = readBoundedWholeInput(raw, min, max);
     if (value !== null) {
       updateFallingTemperature({ [field]: value });
     }
   };
 
-  /** Leaving a field drops its draft, so the saved number comes back on screen. */
-  const settleFallingTemperature = (field: 'dropDegrees' | 'overMinutes') =>
+  /**
+   * Leaving a field ends its edit: the stored number comes back on screen, and
+   * a value the alert cannot use gives back the one it displaced on the way
+   * through — 250 does not leave 25 behind as the setting.
+   */
+  const settleFallingTemperature = (
+    field: 'dropDegrees' | 'overMinutes',
+    min: number,
+    max: number
+  ) => {
+    const edit = fallingDraft[field];
     setFallingDraft(current => ({ ...current, [field]: null }));
+    if (edit !== null && readBoundedWholeInput(edit.raw, min, max) === null) {
+      updateFallingTemperature({ [field]: edit.displaced });
+    }
+  };
 
   const updateProbeTarget = (change: Partial<ProbeTargetAlertSettings>) =>
     setSettings(current => ({
@@ -475,7 +549,7 @@ export function NotificationsCard(): JSX.Element {
                 type="number"
                 size="small"
                 variant="outlined"
-                value={fallingDraft.dropDegrees ?? String(fallingTemperature.dropDegrees)}
+                value={fallingDraft.dropDegrees?.raw ?? String(fallingTemperature.dropDegrees)}
                 onChange={event =>
                   editFallingTemperature(
                     'dropDegrees',
@@ -484,7 +558,9 @@ export function NotificationsCard(): JSX.Element {
                     MAX_DROP_DEGREES
                   )
                 }
-                onBlur={() => settleFallingTemperature('dropDegrees')}
+                onBlur={() =>
+                  settleFallingTemperature('dropDegrees', MIN_DROP_DEGREES, MAX_DROP_DEGREES)
+                }
                 inputProps={{
                   'data-testid': 'settings-falling-drop',
                   min: MIN_DROP_DEGREES,
@@ -497,7 +573,7 @@ export function NotificationsCard(): JSX.Element {
                 type="number"
                 size="small"
                 variant="outlined"
-                value={fallingDraft.overMinutes ?? String(fallingTemperature.overMinutes)}
+                value={fallingDraft.overMinutes?.raw ?? String(fallingTemperature.overMinutes)}
                 onChange={event =>
                   editFallingTemperature(
                     'overMinutes',
@@ -506,7 +582,9 @@ export function NotificationsCard(): JSX.Element {
                     MAX_OVER_MINUTES
                   )
                 }
-                onBlur={() => settleFallingTemperature('overMinutes')}
+                onBlur={() =>
+                  settleFallingTemperature('overMinutes', MIN_OVER_MINUTES, MAX_OVER_MINUTES)
+                }
                 inputProps={{
                   'data-testid': 'settings-falling-over',
                   min: MIN_OVER_MINUTES,
