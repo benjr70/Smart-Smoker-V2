@@ -1811,6 +1811,18 @@ export class FrontendApp {
     await this.fallingOver.fill(String(sensitivity.overMinutes));
   }
 
+  /**
+   * Type into Drop (°F) the way a cook does: select what is there, then one
+   * keystroke at a time. A value is only ever rejected as a whole, so what it
+   * passed through on the way — 250 through 25 — is the interesting part, and
+   * `fill` would skip every one of those intermediate states.
+   */
+  async typeFallingDrop(text: string): Promise<void> {
+    await this.fallingDrop.click();
+    await this.fallingDrop.press('ControlOrMeta+a');
+    await this.fallingDrop.pressSequentially(text, { delay: 20 });
+  }
+
   async expectFallingSensitivity(sensitivity: {
     dropDegrees: number;
     overMinutes: number;
