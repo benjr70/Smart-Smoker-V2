@@ -30,6 +30,61 @@ export const ChamberAlertSettingsSchema =
   SchemaFactory.createForClass(ChamberAlertSettings);
 
 /**
+ * How far the chamber has to have fallen, and over what span, before the
+ * Falling Temperature alert says the fire is running out of fuel — and the
+ * range each may be set to.
+ *
+ * 10°F over 10 minutes: a pit holding its temperature does not lose ten degrees
+ * in ten minutes, and one whose fuel has burned through loses them before it is
+ * anywhere near the range alert's low bound. The floors keep the alert away from
+ * thermocouple noise and from a span shorter than the two minutes it has to hold
+ * for; the ceilings are a drop no cook would call a trend and an hour, past
+ * which the pit has cooled rather than started cooling.
+ */
+export const DEFAULT_DROP_DEGREES = 10;
+export const MIN_DROP_DEGREES = 5;
+export const MAX_DROP_DEGREES = 100;
+export const DEFAULT_OVER_MINUTES = 10;
+export const MIN_OVER_MINUTES = 5;
+export const MAX_OVER_MINUTES = 60;
+
+/**
+ * The Falling Temperature alert: told when the chamber starts a sustained
+ * downward trend, before it has dropped far enough to trip the Temperature
+ * Alert's low bound.
+ *
+ * A block of its own beside the chamber range rather than two more fields on it:
+ * the two alerts are switched on and off independently, and neither silences
+ * the other.
+ */
+@Schema({ _id: false })
+export class FallingTemperatureAlertSettings {
+  @ApiProperty()
+  @Prop({ default: false })
+  enabled: boolean;
+
+  /**
+   * How many °F the chamber must have fallen. Defaulted from the one shipped
+   * sensitivity above, so a change to it reaches newly written documents rather
+   * than being contradicted here.
+   */
+  @ApiProperty({ minimum: MIN_DROP_DEGREES, maximum: MAX_DROP_DEGREES })
+  @Prop({ default: DEFAULT_DROP_DEGREES })
+  dropDegrees: number;
+
+  /** The span that fall is measured over, in minutes. */
+  @ApiProperty({
+    minimum: MIN_OVER_MINUTES,
+    maximum: MAX_OVER_MINUTES,
+  })
+  @Prop({ default: DEFAULT_OVER_MINUTES })
+  overMinutes: number;
+}
+
+export const FallingTemperatureAlertSettingsSchema =
+  SchemaFactory.createForClass(FallingTemperatureAlertSettings);
+
+/**
  * Where a probe's target came from: nobody (the shipped default), the preset
  * seeded when the session started, or the user typing one in.
  *
@@ -397,6 +452,10 @@ export class ApplicationSettings {
   @ApiProperty({ type: ChamberAlertSettings })
   @Prop({ type: ChamberAlertSettingsSchema, default: () => ({}) })
   chamber: ChamberAlertSettings;
+
+  @ApiProperty({ type: FallingTemperatureAlertSettings })
+  @Prop({ type: FallingTemperatureAlertSettingsSchema, default: () => ({}) })
+  fallingTemperature: FallingTemperatureAlertSettings;
 
   @ApiProperty({ type: ProbeTargetAlertSettings })
   @Prop({ type: ProbeTargetAlertSettingsSchema, default: () => ({}) })

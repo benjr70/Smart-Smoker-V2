@@ -472,6 +472,14 @@ const withSettingsDefaults = (
     low: stored?.chamber?.low ?? 225,
     high: stored?.chamber?.high ?? 275,
   },
+  // As the backend reads a document written before this alert existed: off, at
+  // the shipped 10°F over 10 minutes, never an absence the card would render as
+  // empty fields.
+  fallingTemperature: {
+    enabled: stored?.fallingTemperature?.enabled ?? false,
+    dropDegrees: stored?.fallingTemperature?.dropDegrees ?? 10,
+    overMinutes: stored?.fallingTemperature?.overMinutes ?? 10,
+  },
   probeTarget: {
     enabled: stored?.probeTarget?.enabled ?? false,
     probes: PROBE_SLOTS.map(slot => {

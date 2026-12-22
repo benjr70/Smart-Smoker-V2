@@ -35,10 +35,32 @@ const savedProbeRows = (watched: Record<string, number> = {}) =>
 
 const chamberAlertOn: NotificationSettings = {
   chamber: { enabled: true, low: 225, high: 275 },
+  fallingTemperature: { enabled: false, dropDegrees: 10, overMinutes: 10 },
   probeTarget: { enabled: false, probes: probeRows() },
   smokeComplete: { enabled: false },
   headsUp: { enabled: false },
   targetPresets: { beef: 203, pork: 195, poultry: 165, wrapTemp: 165 },
+};
+
+/**
+ * Typing into a field the way a browser delivers it: the cook selects what is
+ * there and types over it, so the first keystroke replaces the field's contents
+ * and every one after extends whatever is actually on screen.
+ *
+ * Setting the whole value in a single change event is what hid both the
+ * leading-digit bug and the banked-prefix one — 25 never existed on its way to
+ * 250. An empty value is a field cleared in one gesture, which is one keystroke.
+ */
+const type = (
+  field: HTMLInputElement,
+  value: string,
+  afterEach?: (shown: string, index: number) => void
+) => {
+  const keystrokes = value === '' ? [''] : value.split('');
+  keystrokes.forEach((_character, index) => {
+    fireEvent.change(field, { target: { value: value.slice(0, index + 1) } });
+    afterEach?.(field.value, index);
+  });
 };
 
 const browserSubscription: PushSubscriptionPayload = {
@@ -1123,6 +1145,241 @@ describe('NotificationsCard', () => {
           'You will be told once about each of Bottom Meat 20 minutes before 170°F.'
         )
       );
+    });
+  });
+  /**
+   * The Falling Temperature alert: the early warning that the fire is running
+   * out of fuel, with its own switch and the two numbers that say what "falling"
+   * means on this smoker.
+   */
+  describe('the Falling Temperature alert', () => {
+    const fallingOn: NotificationSettings = {
+      ...chamberAlertOn,
+      chamber: { enabled: false, low: 225, high: 275 },
+      fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
+    };
+
+    /**
+     * It is the same chamber the Temperature Alert is about, speaking earlier,
+     * so it reads as the second thing said about the chamber rather than as a
+     * fifth alert — which is only true while it is where the card puts it.
+     */
+    test('reads under the Temperature Alert and its summary', async () => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      renderCard(backend);
+
+      // The card renders its defaults first; this is the loaded document.
+      await screen.findByLabelText('Drop (°F)');
+
+      const card = screen.getByTestId('settings-notifications-card');
+      const order = [
+        'Temperature Alert',
+        'Off — you will not be told when the chamber drifts out of range.',
+        'Falling Temperature',
+        'Tell me when the chamber starts dropping.',
+        'You will be told when the chamber has fallen 10°F or more over 10 minutes.',
+        'Probe Target Reached',
+      ].map(text => (card.textContent ?? '').indexOf(text));
+
+      expect(order).not.toContain(-1);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+
+    test('reveals the two fields only while the alert is switched on', async () => {
+      const backend = createFakeBackend();
+
+      renderCard(backend);
+
+      const toggle = await screen.findByLabelText('Falling Temperature');
+      expect(screen.queryByLabelText('Drop (°F)')).not.toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      expect(await screen.findByLabelText('Drop (°F)')).toBeInTheDocument();
+      expect(screen.getByLabelText('Over (minutes)')).toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      await waitFor(() => expect(screen.queryByLabelText('Drop (°F)')).not.toBeInTheDocument());
+    });
+
+    test('states in plain language what the configuration will do, and what an off alert will not', async () => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      renderCard(backend);
+
+      const summary = await screen.findByTestId('settings-falling-temperature-summary');
+      await waitFor(() =>
+        expect(summary).toHaveTextContent(
+          'You will be told when the chamber has fallen 10°F or more over 10 minutes. One alert per decline.'
+        )
+      );
+
+      fireEvent.click(screen.getByLabelText('Falling Temperature'));
+
+      await waitFor(() =>
+        expect(summary).toHaveTextContent(
+          'Off — you will not be told when the chamber starts falling.'
+        )
+      );
+    });
+
+    test('persists an edited sensitivity when the settings page is left', async () => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      const { unmount } = renderCard(backend);
+
+      fireEvent.change(await screen.findByLabelText('Drop (°F)'), { target: { value: '25' } });
+      fireEvent.change(screen.getByLabelText('Over (minutes)'), { target: { value: '45' } });
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, dropDegrees: 25, overMinutes: 45 },
+        })
+      );
+    });
+
+    /**
+     * A number is typed one digit at a time, and the first digit of almost
+     * every value these fields accept is itself out of bounds: 25 begins as 2,
+     * which is below the shallowest fall on offer. A field that held only
+     * numbers it would save refused each of those keystrokes and put the old
+     * number back under the caret, so 25 could not be typed at all.
+     *
+     * Typing is reproduced the way a browser does it — each keystroke appends
+     * to whatever the field is actually showing — because setting the whole
+     * value in one event is exactly what hid this.
+     */
+    test.each([
+      ['Drop (°F)', '25', { dropDegrees: 25, overMinutes: 10 }],
+      ['Over (minutes)', '45', { dropDegrees: 10, overMinutes: 45 }],
+    ])('takes %s typed one digit at a time', async (label, typed, saved) => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      const { unmount } = renderCard(backend);
+
+      const field = (await screen.findByLabelText(label)) as HTMLInputElement;
+      type(field, typed, (value, index) => expect(value).toBe(typed.slice(0, index + 1)));
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, ...saved },
+        })
+      );
+    });
+
+    /**
+     * The page saves the whole document when it is left, and the backend
+     * refuses a value outside the bounds — so a rejected keystroke would take
+     * the edits made beside it down with it, silently. The row keeps the number
+     * it had instead.
+     *
+     * Typed one digit at a time, as a browser delivers it: 250 passes through
+     * 25 and 12.5 passes through 12, and both of those are numbers these fields
+     * would save. The rejected value must not leave its own prefix behind as
+     * the setting.
+     */
+    test.each([
+      ['a fall shallower than the smallest on offer', 'Drop (°F)', '2'],
+      ['a fall deeper than the largest on offer', 'Drop (°F)', '250'],
+      ['a fall that is not a whole number of degrees', 'Drop (°F)', '12.5'],
+      ['a span shorter than the shortest on offer', 'Over (minutes)', '2'],
+      ['a span longer than the longest on offer', 'Over (minutes)', '90'],
+      ['a span that is not a whole number of minutes', 'Over (minutes)', '12.5'],
+      ['a field cleared mid-edit', 'Drop (°F)', ''],
+    ])('keeps the previous value for %s', async (_case, label, typed) => {
+      const backend = createFakeBackend({ appSettings: { settings: fallingOn } });
+
+      const { unmount } = renderCard(backend);
+
+      const field = (await screen.findByLabelText(label)) as HTMLInputElement;
+      type(field, typed);
+      // Leaving the field puts the kept number back under the caret, so what is
+      // on screen after the edit is what a save would store.
+      fireEvent.blur(field);
+      expect(field.value).toBe('10');
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
+        })
+      );
+    });
+
+    /**
+     * And the same when the page is left straight from the field, with no
+     * keystroke or tap in between to leave it first: the bottom bar takes the
+     * tap, the card unmounts and saves, and a value the backend would refuse
+     * must still not have been banked on its way through.
+     *
+     * The edits made beside it in that visit are the point — they are what a
+     * refused save would take down.
+     */
+    test.each([
+      ['a fall deeper than the largest on offer', '250'],
+      ['a fall that is not a whole number of degrees', '12.5'],
+    ])('keeps the previous value for %s when the page is left mid-edit', async (_case, typed) => {
+      const backend = createFakeBackend({
+        appSettings: {
+          settings: { ...fallingOn, chamber: { enabled: true, low: 225, high: 275 } },
+        },
+      });
+
+      const { unmount } = renderCard(backend);
+
+      fireEvent.change(await screen.findByLabelText('High'), { target: { value: '280' } });
+      type(screen.getByLabelText('Drop (°F)') as HTMLInputElement, typed);
+
+      unmount();
+
+      await waitFor(() =>
+        expect(backend.store.appSettings).toMatchObject({
+          chamber: { enabled: true, low: 225, high: 280 },
+          fallingTemperature: { enabled: true, dropDegrees: 10, overMinutes: 10 },
+        })
+      );
+    });
+
+    // A cook who only wants telling that the fire is dying switches this on and
+    // nothing else, so it has to be a gesture that asks for permission too.
+    test('switching it on asks permission and subscribes this browser', async () => {
+      const backend = createFakeBackend({ notifications: { publicKey: 'BRuntimeKey' } });
+      const port = createFakePushPort({ permission: 'default', onRequest: 'granted' });
+
+      renderCard(backend, port);
+
+      fireEvent.click(await screen.findByLabelText('Falling Temperature'));
+
+      await waitFor(() =>
+        expect(backend.store.notifications.subscriptions).toEqual([browserSubscription])
+      );
+      expect(port.calls).toEqual(['requestPermission', 'subscribe']);
+      expect(port.subscribedWith).toEqual(['BRuntimeKey']);
+    });
+
+    // And the same gap as the other alerts: switched on from another device, it
+    // reaches this browser already on, with no off→on toggle left to prompt.
+    test('offers the way in when it is the alert already switched on', async () => {
+      const backend = createFakeBackend({
+        appSettings: { settings: fallingOn },
+        notifications: { publicKey: 'BRuntimeKey' },
+      });
+      const port = createFakePushPort({ permission: 'default', onRequest: 'granted' });
+
+      renderCard(backend, port);
+
+      const banner = await screen.findByTestId('settings-push-not-enabled');
+      fireEvent.click(within(banner).getByRole('button', { name: /turn on/i }));
+
+      await waitFor(() =>
+        expect(backend.store.notifications.subscriptions).toEqual([browserSubscription])
+      );
+      expect(port.calls).toEqual(['requestPermission', 'subscribe']);
     });
   });
 });

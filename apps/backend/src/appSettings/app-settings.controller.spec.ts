@@ -21,6 +21,7 @@ describe('AppSettingsController', () => {
 
   const settings: ApplicationSettings = {
     chamber: { enabled: true, low: 200, high: 250 },
+    fallingTemperature: { enabled: true, dropDegrees: 15, overMinutes: 20 },
     probeTarget: {
       enabled: true,
       probes: [

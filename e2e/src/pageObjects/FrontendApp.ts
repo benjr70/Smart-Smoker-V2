@@ -372,6 +372,12 @@ const BOTTOM_BAR_HEIGHT = 56;
  */
 const SUB_PIXEL = 1;
 
+/** The middle of a box, which is where a tap on it is delivered. */
+const pointAt = (box: { x: number; y: number; width: number; height: number } | null) => ({
+  x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+  y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+});
+
 /**
  * Page object for the React web frontend.
  *
@@ -1784,6 +1790,47 @@ export class FrontendApp {
     await expect(this.chamberHigh).toHaveValue(String(range.high));
   }
 
+  private get fallingDrop(): Locator {
+    return this.page.getByTestId('settings-falling-drop');
+  }
+
+  private get fallingOver(): Locator {
+    return this.page.getByTestId('settings-falling-over');
+  }
+
+  /**
+   * Type a falling-chamber sensitivity in Settings (persisted when the tab
+   * unmounts). Both fields exist only while the Falling Temperature alert is
+   * switched on, which is what the fixture seeds.
+   */
+  async setFallingSensitivity(sensitivity: {
+    dropDegrees: number;
+    overMinutes: number;
+  }): Promise<void> {
+    await this.fallingDrop.fill(String(sensitivity.dropDegrees));
+    await this.fallingOver.fill(String(sensitivity.overMinutes));
+  }
+
+  /**
+   * Type into Drop (°F) the way a cook does: select what is there, then one
+   * keystroke at a time. A value is only ever rejected as a whole, so what it
+   * passed through on the way — 250 through 25 — is the interesting part, and
+   * `fill` would skip every one of those intermediate states.
+   */
+  async typeFallingDrop(text: string): Promise<void> {
+    await this.fallingDrop.click();
+    await this.fallingDrop.press('ControlOrMeta+a');
+    await this.fallingDrop.pressSequentially(text, { delay: 20 });
+  }
+
+  async expectFallingSensitivity(sensitivity: {
+    dropDegrees: number;
+    overMinutes: number;
+  }): Promise<void> {
+    await expect(this.fallingDrop).toHaveValue(String(sensitivity.dropDegrees));
+    await expect(this.fallingOver).toHaveValue(String(sensitivity.overMinutes));
+  }
+
   /** Choose how the app looks, from the Appearance card in Settings. */
   async chooseAppearance(option: AppearanceOption): Promise<void> {
     await this.page.getByRole('button', { name: option, exact: true }).click();
@@ -1859,6 +1906,33 @@ export class FrontendApp {
         measured.viewport - BOTTOM_BAR_HEIGHT + SUB_PIXEL
       );
     }
+  }
+
+  /**
+   * Assert a tap aimed at the bar reaches the bar — that nothing scrolling
+   * underneath it is painted over it.
+   *
+   * Clearing the bar (above) is about where things are laid out; this is about
+   * what is in front. An absolutely positioned label from the screen behind can
+   * sit on top of the bar while leaving its layout alone, and then the label
+   * takes the tap: on Settings that is the tap which leaves the page, and
+   * leaving the page is how the page saves.
+   *
+   * The topmost element at the destination's own centre is what decides it,
+   * because that is the point a tap is delivered to.
+   */
+  async expectBottomBarTakesTaps(): Promise<void> {
+    const destination = await this.page.getByTestId('nav-smoke').boundingBox();
+    expect(destination).not.toBeNull();
+
+    const topmost = await this.page.evaluate(({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      return element?.closest('[data-testid="bottom-bar"]')
+        ? 'the bottom bar'
+        : `${element?.tagName ?? 'nothing'}: ${element?.textContent ?? ''}`;
+    }, pointAt(destination));
+
+    expect(topmost).toBe('the bottom bar');
   }
 
   async reload(): Promise<void> {

@@ -203,14 +203,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       probeTemps: readProbeTemps(latest),
     };
 
+    // One clock reading for the whole tick: the fall is measured back from the
+    // same moment the sustained windows are measured against, so the two cannot
+    // disagree about when this evaluation happened.
+    const now = new Date();
+
     const evaluation = evaluateAlerts({
       reading,
+      chamberEarlier: await this.chamberEarlier(settings, cook, now),
       etaMinutes: await this.headsUpMinutes(settings, state, reading, cook),
       servePlan: await this.servePlan(settings, cook),
       settings,
       state,
       names: { chamber: CHAMBER_NAME, probes: resolveProbeNames(profile) },
-      now: new Date(),
+      now,
     });
 
     await this.saveAlertState(cook.smokeId, evaluation.state);
@@ -244,6 +250,45 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       cook,
     );
     return timeline.servePlan ?? null;
+  }
+
+  /**
+   * What the chamber read `overMinutes` ago in this cook, as the Falling
+   * Temperature alert reads it — or nothing at all, where the cook has no
+   * reading that old.
+   *
+   * One reading rather than the window between: the rule compares the chamber
+   * against its own past and nothing else, and this cook's series holds a
+   * reading a second, so an hour of them would be thousands of rows read every
+   * thirty seconds to answer a question about two of them.
+   *
+   * A reading taken *after* the moment asked for is not an answer. The series
+   * read falls back to the earliest reading a cook has when it has nothing that
+   * old — which is the right answer for a cook log stamp and the wrong one here:
+   * it would have the first minutes of every cook measured against a moment
+   * that has not happened yet, which is exactly the preheat this alert is meant
+   * to stay out of.
+   *
+   * Asked for only while the alert is on. Nothing could be decided from the
+   * answer otherwise, and this runs every thirty seconds for the length of every
+   * cook, so the read is skipped rather than made and thrown away — the same
+   * reasoning the Serve Plan and heads-up reads are gated by.
+   */
+  private async chamberEarlier(
+    settings: ApplicationSettings,
+    cook: ActiveCook,
+    now: Date,
+  ): Promise<number | null> {
+    const { enabled, overMinutes } = settings.fallingTemperature;
+    if (!enabled) {
+      return null;
+    }
+    const lookback = new Date(now.getTime() - overMinutes * 60 * 1000);
+    const earlier = await this.tempsService.getCurrentTempAt(lookback, cook);
+    if (!earlier?.date || earlier.date.getTime() > lookback.getTime()) {
+      return null;
+    }
+    return readTemperature(earlier.ChamberTemp);
   }
 
   /**
@@ -338,6 +383,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         chamberArmed: stored.chamberArmed ?? false,
         chamberOutOfRangeSince: stored.chamberOutOfRangeSince ?? null,
         chamberAlertSent: stored.chamberAlertSent ?? false,
+        // A document written before this alert existed is read as a chamber
+        // that is not falling, which is what every other marker's absence
+        // means: the alert judges the cook from this tick on.
+        chamberFallingSince: stored.chamberFallingSince ?? null,
+        chamberFallingAlertSent: stored.chamberFallingAlertSent ?? false,
         probeTargetsReached: stored.probeTargetsReached ?? [],
         smokeCompleteProbesDone: stored.smokeCompleteProbesDone ?? [],
         smokeCompleteFired: stored.smokeCompleteFired ?? false,

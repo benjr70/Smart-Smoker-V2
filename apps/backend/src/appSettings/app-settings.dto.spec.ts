@@ -471,4 +471,90 @@ describe('ApplicationSettingsDto validation', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
+
+  /**
+   * The Falling Temperature block the notifications card saves. Both numbers
+   * are refused rather than clamped when they are outside the range the fields
+   * offer: they are the whole of what "falling" means, and a client left
+   * showing a sensitivity the backend is not alerting on would be lying about
+   * when the push arrives.
+   */
+  describe('the Falling Temperature block', () => {
+    it('accepts the sensitivity the notifications card saves', async () => {
+      const body = {
+        fallingTemperature: {
+          enabled: true,
+          dropDegrees: 15,
+          overMinutes: 20,
+        },
+      };
+
+      const result = await pipe.transform(body, metadata);
+
+      expect(result.fallingTemperature).toEqual({
+        enabled: true,
+        dropDegrees: 15,
+        overMinutes: 20,
+      });
+    });
+
+    it('accepts both ends of each field', async () => {
+      const result = await pipe.transform(
+        {
+          fallingTemperature: {
+            enabled: true,
+            dropDegrees: 5,
+            overMinutes: 5,
+          },
+        },
+        metadata,
+      );
+      const other = await pipe.transform(
+        {
+          fallingTemperature: {
+            enabled: true,
+            dropDegrees: 100,
+            overMinutes: 60,
+          },
+        },
+        metadata,
+      );
+
+      expect(result.fallingTemperature.dropDegrees).toBe(5);
+      expect(result.fallingTemperature.overMinutes).toBe(5);
+      expect(other.fallingTemperature.dropDegrees).toBe(100);
+      expect(other.fallingTemperature.overMinutes).toBe(60);
+    });
+
+    it.each([
+      ['a fall shallower than thermocouple noise', 4, 10],
+      ['a fall no cook would call a trend', 101, 10],
+      ['a fall that is not a whole number of degrees', 10.5, 10],
+      ['a span shorter than the window the fall must hold for', 10, 4],
+      ['a span longer than an hour', 10, 61],
+      ['a span that is not a whole number of minutes', 10, 12.5],
+    ])('refuses %s', async (_case, dropDegrees, overMinutes) => {
+      await expect(
+        pipe.transform(
+          { fallingTemperature: { enabled: true, dropDegrees, overMinutes } },
+          metadata,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses a switch that is not a boolean', async () => {
+      await expect(
+        pipe.transform(
+          {
+            fallingTemperature: {
+              enabled: 'yes',
+              dropDegrees: 10,
+              overMinutes: 10,
+            },
+          },
+          metadata,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
 });

@@ -16,7 +16,11 @@ import {
 } from 'class-validator';
 import {
   MAX_DRIFT_MIN,
+  MAX_DROP_DEGREES,
+  MAX_OVER_MINUTES,
   MIN_DRIFT_MIN,
+  MIN_DROP_DEGREES,
+  MIN_OVER_MINUTES,
   TargetSource,
 } from './app-settings.schema';
 import { AppearanceMode, ColorScheme } from './appearance';
@@ -39,6 +43,36 @@ export class ChamberAlertDto {
   @ApiProperty()
   @IsNumber()
   high: number;
+}
+
+/**
+ * The Falling Temperature alert as the settings page sends it: on or off, how
+ * far the chamber has to have fallen, and the span that fall is measured over.
+ *
+ * Both numbers are whole and bounded, and refused rather than clamped when they
+ * are outside their range: they are the whole of what this alert means, and a
+ * page left showing a sensitivity the backend is not alerting on would be lying
+ * about when the push arrives.
+ */
+export class FallingTemperatureAlertDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiProperty({ minimum: MIN_DROP_DEGREES, maximum: MAX_DROP_DEGREES })
+  @IsInt()
+  @Min(MIN_DROP_DEGREES)
+  @Max(MAX_DROP_DEGREES)
+  dropDegrees: number;
+
+  @ApiProperty({
+    minimum: MIN_OVER_MINUTES,
+    maximum: MAX_OVER_MINUTES,
+  })
+  @IsInt()
+  @Min(MIN_OVER_MINUTES)
+  @Max(MAX_OVER_MINUTES)
+  overMinutes: number;
 }
 
 /**
@@ -286,6 +320,12 @@ export class ApplicationSettingsDto {
   @ValidateNested()
   @Type(() => ChamberAlertDto)
   chamber?: ChamberAlertDto;
+
+  @ApiProperty({ type: FallingTemperatureAlertDto, required: false })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FallingTemperatureAlertDto)
+  fallingTemperature?: FallingTemperatureAlertDto;
 
   @ApiProperty({ type: ProbeTargetAlertDto, required: false })
   @IsOptional()

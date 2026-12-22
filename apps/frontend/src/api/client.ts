@@ -21,6 +21,7 @@ import {
   CompletionEstimate,
   CookEvent,
   CurrentSmokeTimeline,
+  FallingTemperatureAlertSettings,
   NotificationSettings,
   ProbeTargetAlertSettings,
   ProbeTargetEntry,
@@ -52,6 +53,7 @@ import {
  */
 export const defaultNotificationSettings = (): NotificationSettings => ({
   chamber: { enabled: false, low: 225, high: 275 },
+  fallingTemperature: DEFAULT_FALLING_TEMPERATURE,
   probeTarget: {
     enabled: false,
     probes: PROBE_SLOTS.map((slot, index) => ({
@@ -73,6 +75,18 @@ const PROBE_SLOTS = ['probe1', 'probe2', 'probe3'];
 
 /** The target a probe carries until the user sets one — where a brisket is done. */
 const DEFAULT_PROBE_TARGET = 203;
+
+/**
+ * The Falling Temperature alert a deployment that has configured nothing has:
+ * off, at the 10°F over 10 minutes the backend ships. A document stored before
+ * the block existed reads back as this, so the card renders a sensitivity
+ * rather than two empty boxes.
+ */
+const DEFAULT_FALLING_TEMPERATURE: FallingTemperatureAlertSettings = {
+  enabled: false,
+  dropDegrees: 10,
+  overMinutes: 10,
+};
 
 /**
  * The temperature each category of meat is taken to be done at until the user
@@ -803,6 +817,7 @@ const toNotificationSettingsPayload = (input: unknown): NotificationSettingsPayl
         leadMinutes: probe.leadMinutes,
       })),
     },
+    fallingTemperature: fallingWithDefaults(document?.fallingTemperature),
     smokeComplete: {
       enabled: document?.smokeComplete?.enabled ?? defaults.smokeComplete.enabled,
     },
@@ -811,6 +826,20 @@ const toNotificationSettingsPayload = (input: unknown): NotificationSettingsPayl
     },
   };
 };
+
+/**
+ * The Falling Temperature block completed from the shipped sensitivity,
+ * whatever subset of it was given — mirroring the backend's own read, so a
+ * document written before the block neither renders as empty fields nor saves
+ * as a half block the strict edge would refuse.
+ */
+const fallingWithDefaults = (
+  falling: Partial<FallingTemperatureAlertSettings> | null | undefined
+): FallingTemperatureAlertSettings => ({
+  enabled: falling?.enabled ?? DEFAULT_FALLING_TEMPERATURE.enabled,
+  dropDegrees: falling?.dropDegrees ?? DEFAULT_FALLING_TEMPERATURE.dropDegrees,
+  overMinutes: falling?.overMinutes ?? DEFAULT_FALLING_TEMPERATURE.overMinutes,
+});
 
 /**
  * Exactly one entry per probe slot, in slot order, whatever subset was given —
@@ -1028,6 +1057,11 @@ export const createApiClient = (
       // generic label rather than with `undefined`.
       return {
         chamber: response.chamber,
+        // Completed block by block for the reason the probe rows are: a
+        // document stored before this alert existed reads back as the shipped
+        // sensitivity, switched off, rather than as `undefined` fields the card
+        // would render as empty boxes and then fail to save.
+        fallingTemperature: fallingWithDefaults(response.fallingTemperature),
         probeTarget: {
           enabled: response.probeTarget?.enabled ?? false,
           probes: probeEntriesWithDefaults(response.probeTarget?.probes),

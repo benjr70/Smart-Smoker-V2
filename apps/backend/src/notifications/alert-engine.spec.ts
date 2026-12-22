@@ -3,6 +3,7 @@ import {
   AlertNames,
   AlertRuntimeState,
   ChamberAlertSettings,
+  FallingTemperatureAlertSettings,
   HeadsUpAlertSettings,
   OFF_SCHEDULE_CONFIRMING_TICKS,
   ProbeTargetAlertSettings,
@@ -80,6 +81,11 @@ const runCook = (
   >,
   options: {
     chamber?: ChamberAlertSettings;
+    /**
+     * A function of the tick's minute, so a test can switch the alert off
+     * part-way through a cook the way the cook does on the settings page.
+     */
+    fallingTemperature?: (minutes: number) => FallingTemperatureAlertSettings;
     probeTarget?: ProbeTargetAlertSettings;
     smokeComplete?: SmokeCompleteAlertSettings;
     headsUp?: HeadsUpAlertSettings;
@@ -88,10 +94,24 @@ const runCook = (
   } = {},
 ) => {
   let state = options.state ?? initialAlertRuntimeState();
+  const fallingFor = options.fallingTemperature ?? (() => fallingOff());
   const bodies: string[] = [];
+  // The readings this cook has taken so far, as the stored series holds them.
+  // The falling rule is handed the chamber's own past — the service looks it up
+  // in the temperature series — so the harness plays the series here rather
+  // than making every test state the earlier reading it already wrote down.
+  const taken: Array<[number, number | null]> = [];
   readings.forEach(([minutes, chamberTemp, probeTemps, etaMinutes]) => {
+    const fallingTemperature = fallingFor(minutes);
+    const lookback = minutes - fallingTemperature.overMinutes;
+    const earlier = [...taken]
+      .reverse()
+      .find(([takenAt]) => takenAt <= lookback);
     const evaluation = evaluateAlerts({
       reading: { chamberTemp, probeTemps: probeTemps ?? {} },
+      // Absent where this cook has no reading that old at all: its first
+      // minutes, where there is nothing to compare against yet.
+      chamberEarlier: earlier ? earlier[1] : null,
       etaMinutes: etaMinutes ?? {},
       settings: {
         chamber: options.chamber ?? chamberRange(),
@@ -99,6 +119,7 @@ const runCook = (
         // Off unless a test asks for it, exactly as an installation that has
         // never configured it reads — so the chamber and probe cases below are
         // about the rule they name and nothing else.
+        fallingTemperature,
         smokeComplete: options.smokeComplete ?? { enabled: false },
         headsUp: options.headsUp ?? { enabled: false },
         servePlan: servePlanOn({ enabled: false, driftAlert: false }),
@@ -107,11 +128,55 @@ const runCook = (
       names: options.names ?? COOK_NAMES,
       now: minutesAfterStart(minutes),
     });
+    taken.push([minutes, chamberTemp]);
     bodies.push(...evaluation.notifications.map((sent) => sent.body));
     state = evaluation.state;
   });
   return { bodies, state };
 };
+
+/** The Falling Temperature alert at the sensitivity an installation ships. */
+const fallingOff = (
+  overrides: Partial<FallingTemperatureAlertSettings> = {},
+): FallingTemperatureAlertSettings => ({
+  enabled: false,
+  dropDegrees: 10,
+  overMinutes: 10,
+  ...overrides,
+});
+
+/** The same alert, switched on. */
+const fallingOn = (
+  overrides: Partial<FallingTemperatureAlertSettings> = {},
+): FallingTemperatureAlertSettings =>
+  fallingOff({ enabled: true, ...overrides });
+
+/**
+ * Feed a cook's chamber to the engine with only the Falling Temperature alert
+ * listening, so these tests read as the shape of a fire going out rather than
+ * as two chamber rules talking over each other. Each entry is
+ * `[minutes since the cook started, chamber °F]`.
+ */
+const runFalling = (
+  readings: Array<[number, number | null]>,
+  options: {
+    fallingTemperature?: Partial<FallingTemperatureAlertSettings>;
+    /** The tick minutes the cook has the alert switched off for. */
+    switchedOffFor?: number[];
+    state?: AlertRuntimeState;
+  } = {},
+) =>
+  runCook(readings, {
+    chamber: chamberRange({ enabled: false }),
+    fallingTemperature: (minutes) =>
+      fallingOn({
+        ...options.fallingTemperature,
+        ...(options.switchedOffFor?.includes(minutes)
+          ? { enabled: false }
+          : {}),
+      }),
+    state: options.state,
+  });
 
 describe('alert engine — chamber temperature alert', () => {
   it('stays silent through a preheat that has never reached the range, however cold and however long', () => {
@@ -230,6 +295,7 @@ describe('alert engine — chamber temperature alert', () => {
   it('leaves the settings and the state it was handed untouched, answering with a new state', () => {
     const settings = {
       chamber: chamberRange(),
+      fallingTemperature: fallingOn(),
       probeTarget: watching({ probe1: 203 }),
       smokeComplete: { enabled: true },
       headsUp: { enabled: true },
@@ -239,6 +305,7 @@ describe('alert engine — chamber temperature alert', () => {
 
     const evaluation = evaluateAlerts({
       reading: { chamberTemp: 240, probeTemps: { probe1: 210 } },
+      chamberEarlier: null,
       settings,
       state,
       names: COOK_NAMES,
@@ -247,6 +314,7 @@ describe('alert engine — chamber temperature alert', () => {
 
     expect(settings).toEqual({
       chamber: chamberRange(),
+      fallingTemperature: fallingOn(),
       probeTarget: watching({ probe1: 203 }),
       smokeComplete: { enabled: true },
       headsUp: { enabled: true },
@@ -254,6 +322,289 @@ describe('alert engine — chamber temperature alert', () => {
     });
     expect(state).toEqual(initialAlertRuntimeState());
     expect(evaluation.state.chamberArmed).toBe(true);
+  });
+});
+
+describe('alert engine — falling temperature alert', () => {
+  it('tells the cook once the chamber has been falling by the configured amount for the sustained window, and not before', () => {
+    // A fire running out of fuel: ten minutes holding 250°F, then 1.5°F a
+    // minute down. The fall first measures 10°F over 10 minutes at minute 18,
+    // and is announced two minutes later — still 10°F above the Temperature
+    // Alert's low bound, which is the whole point of this alert.
+    const { bodies } = runFalling([
+      [0, 250],
+      [2, 250],
+      [4, 250],
+      [6, 250],
+      [8, 250],
+      [10, 250],
+      [12, 247],
+      [14, 244],
+      [16, 241],
+      [18, 238],
+      [20, 235],
+      [22, 232],
+      [24, 229],
+      [26, 226],
+    ]);
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 235°F.',
+    ]);
+  });
+
+  it('says nothing about a lid opened to spritz and closed again', () => {
+    // The lid comes off at minute 22 and the chamber drops 15°F; a minute later
+    // it is back. The same shape as a dying fire for one tick, which is why the
+    // sustained window is there.
+    const { bodies } = runFalling([
+      [0, 250],
+      [4, 250],
+      [8, 250],
+      [12, 250],
+      [16, 250],
+      [20, 250],
+      [22, 235],
+      [23, 250],
+      [26, 250],
+      [30, 250],
+    ]);
+
+    expect(bodies).toEqual([]);
+  });
+
+  it('says nothing about a chamber holding steady with a few degrees of noise', () => {
+    const { bodies } = runFalling([
+      [0, 248],
+      [4, 252],
+      [8, 247],
+      [12, 251],
+      [16, 246],
+      [20, 253],
+      [24, 247],
+      [28, 250],
+      [32, 245],
+      [36, 249],
+    ]);
+
+    expect(bodies).toEqual([]);
+  });
+
+  it('says nothing about a chamber climbing through its preheat', () => {
+    const { bodies } = runFalling([
+      [0, 68],
+      [5, 120],
+      [10, 170],
+      [15, 215],
+      [20, 240],
+      [25, 250],
+      [30, 252],
+    ]);
+
+    expect(bodies).toEqual([]);
+  });
+
+  it('says nothing until the cook has readings covering the whole span the fall is measured over', () => {
+    // A cook lit from a chamber still warm from the last one: it is falling by
+    // more than the configured amount from its first minutes, and says nothing,
+    // because no tick here has a reading ten minutes behind it to measure
+    // against — the cook is not that old yet.
+    const { bodies } = runFalling([
+      [0, 300],
+      [2, 280],
+      [4, 265],
+      [6, 255],
+      [8, 250],
+      [9, 250],
+    ]);
+
+    expect(bodies).toEqual([]);
+  });
+
+  it('tells the cook once per decline: nothing more while it keeps falling, and again after it has levelled off and started falling anew', () => {
+    const { bodies } = runFalling([
+      [0, 250],
+      [4, 250],
+      [8, 250],
+      [12, 250],
+      [16, 250],
+      [20, 250],
+      // The fire burns down: announced at minute 30, and silent through the
+      // rest of the fall however far it goes.
+      [22, 247],
+      [26, 241],
+      [28, 238],
+      [30, 235],
+      [32, 232],
+      [34, 229],
+      // A fresh split catches and the chamber holds, which re-arms the alert.
+      [36, 229],
+      [38, 229],
+      [40, 229],
+      [44, 229],
+      [46, 229],
+      // And burns down in its turn, hours later: news of its own.
+      [48, 226],
+      [54, 217],
+      [56, 214],
+      [58, 211],
+    ]);
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 235°F.',
+      'Chamber is falling: down 15°F in the last 10 minutes, now 214°F.',
+    ]);
+  });
+
+  it('sends nothing at all while it is switched off, however far the chamber falls', () => {
+    const { bodies } = runFalling(
+      [
+        [0, 250],
+        [10, 250],
+        [20, 250],
+        [30, 200],
+        [40, 150],
+        [50, 100],
+      ],
+      { fallingTemperature: { enabled: false } },
+    );
+
+    expect(bodies).toEqual([]);
+  });
+
+  it('banks no part of the sustained window while it is off, so switching it on part-way down judges the chamber from that moment', () => {
+    // Switched off for one tick at minute 29, a minute after the fall was first
+    // measured. The alert fires two minutes after it comes back on — at 232°F —
+    // rather than on its first tick, which is what a banked window would do.
+    const { bodies } = runFalling(
+      [
+        [0, 250],
+        [4, 250],
+        [8, 250],
+        [12, 250],
+        [16, 250],
+        [20, 250],
+        [22, 247],
+        [26, 241],
+        [28, 238],
+        [29, 238],
+        [30, 235],
+        [32, 232],
+      ],
+      { switchedOffFor: [29] },
+    );
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 232°F.',
+    ]);
+  });
+
+  it('has no opinion on a tick the smoker reported no chamber reading for', () => {
+    // The tick at minute 30 is the one the window is up on, and the smoker
+    // reported nothing: it says neither that the chamber is falling nor that it
+    // has levelled off, so the next readable tick is the one that speaks.
+    const { bodies } = runFalling([
+      [0, 250],
+      [4, 250],
+      [8, 250],
+      [12, 250],
+      [16, 250],
+      [20, 250],
+      [22, 247],
+      [26, 241],
+      [28, 238],
+      [30, null],
+      [32, 232],
+    ]);
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 232°F.',
+    ]);
+  });
+
+  it('has no opinion on a tick whose earlier reading is the one the smoker reported nothing for', () => {
+    // The same silence from the other end of the measurement: the chamber is
+    // readable at minute 30, but the reading ten minutes behind it is the gap in
+    // the series, so there is nothing to call that tick falling or level
+    // against. The banked window survives it and minute 32 speaks.
+    const { bodies } = runFalling([
+      [0, 250],
+      [4, 250],
+      [8, 250],
+      [12, 250],
+      [16, 250],
+      [20, null],
+      [22, 247],
+      [26, 241],
+      [28, 238],
+      [30, 232],
+      [32, 232],
+    ]);
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 15°F in the last 10 minutes, now 232°F.',
+    ]);
+  });
+
+  it('is independent of the Temperature Alert: a chamber that falls out of its range is told about twice, once by each', () => {
+    const { bodies } = runCook(
+      [
+        [0, 250],
+        [4, 250],
+        [8, 250],
+        [12, 250],
+        [16, 250],
+        [20, 250],
+        [22, 245],
+        [26, 235],
+        [28, 230],
+        [30, 225],
+        [32, 220],
+        [34, 215],
+      ],
+      { fallingTemperature: () => fallingOn() },
+    );
+
+    expect(bodies).toEqual([
+      // The falling alert speaks first, a full six minutes before the chamber
+      // has dropped far enough for the range alert to have an opinion at all.
+      'Chamber is falling: down 20°F in the last 10 minutes, now 230°F.',
+      'Chamber dropped to 215°F, below your 225°F low.',
+    ]);
+  });
+
+  it('measures the fall the cook asked for, and says which span it measured it over', () => {
+    const { bodies } = runFalling(
+      [
+        [0, 250],
+        [10, 250],
+        [20, 250],
+        [30, 250],
+        // 15°F down over half an hour: a fall, but not the one this cook asked
+        // to hear about.
+        [40, 235],
+        [50, 225],
+        [60, 215],
+      ],
+      { fallingTemperature: { dropDegrees: 20, overMinutes: 30 } },
+    );
+
+    expect(bodies).toEqual([
+      'Chamber is falling: down 35°F in the last 30 minutes, now 215°F.',
+    ]);
+  });
+
+  it('keeps the decline it is in, and whether it has been announced, in the runtime state', () => {
+    const { state } = runFalling([
+      [0, 250],
+      [10, 250],
+      [20, 250],
+      [28, 238],
+      [30, 235],
+    ]);
+
+    expect(state.chamberFallingSince).toEqual(minutesAfterStart(28));
+    expect(state.chamberFallingAlertSent).toBe(true);
   });
 });
 
@@ -849,6 +1200,7 @@ const runPlan = (
   ticks.forEach((tick, index) => {
     const evaluation = evaluateAlerts({
       reading: { chamberTemp: null, probeTemps: {} },
+      chamberEarlier: null,
       servePlan: tick
         ? { verdict: tick[0], slackMinutes: tick[1] }
         : // No plan at all: this cook was never given a serve time, or the
@@ -858,6 +1210,7 @@ const runPlan = (
         // Every other rule off, so what these tests read is the off-schedule
         // rule and nothing else.
         chamber: chamberRange({ enabled: false }),
+        fallingTemperature: fallingOff(),
         probeTarget: watching({}, { enabled: false }),
         smokeComplete: { enabled: false },
         headsUp: { enabled: false },

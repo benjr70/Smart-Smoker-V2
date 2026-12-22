@@ -167,6 +167,16 @@ export interface ChamberAlertRange {
   high: number;
 }
 
+/**
+ * The Falling Temperature alert as it is stored: the switch, how far the chamber
+ * must have fallen, and the span that fall is measured over.
+ */
+export interface FallingTemperatureSensitivity {
+  enabled: boolean;
+  dropDegrees: number;
+  overMinutes: number;
+}
+
 /** One probe's row in the Probe Target Reached alert, as it is stored. */
 interface ProbeTargetEntryDoc {
   slot: string;
@@ -181,6 +191,7 @@ interface ProbeTargetEntryDoc {
 /** Shape of `GET /api/appSettings` — only the blocks this fixture reads. */
 interface ApplicationSettingsDoc {
   chamber?: Partial<ChamberAlertRange> | null;
+  fallingTemperature?: Partial<FallingTemperatureSensitivity> | null;
   probeTarget?: {
     enabled?: boolean;
     probes?: ProbeTargetEntryDoc[];
@@ -538,6 +549,33 @@ export class BackendFixture {
       await this.http.post(APP_SETTINGS_PATH, { chamber: priorChamber });
     });
     await this.http.post(APP_SETTINGS_PATH, { chamber: seeded });
+    return seeded;
+  }
+
+  /**
+   * Seed the Falling Temperature alert so the Settings notifications card has a
+   * sensitivity to edit, snapshotting and restoring it the way the chamber
+   * range above is — these are the same global singleton settings, and a
+   * `@deployed` run has to put the operator's own back.
+   */
+  async seedFallingTemperature(
+    sensitivity: Partial<FallingTemperatureSensitivity> = {}
+  ): Promise<FallingTemperatureSensitivity> {
+    const seeded: FallingTemperatureSensitivity = {
+      enabled: sensitivity.enabled ?? true,
+      dropDegrees: sensitivity.dropDegrees ?? 15,
+      overMinutes: sensitivity.overMinutes ?? 20,
+    };
+    const prior = await this.http.get<ApplicationSettingsDoc>(APP_SETTINGS_PATH).catch(() => null);
+    const priorFalling: FallingTemperatureSensitivity = {
+      enabled: prior?.fallingTemperature?.enabled ?? false,
+      dropDegrees: prior?.fallingTemperature?.dropDegrees ?? 10,
+      overMinutes: prior?.fallingTemperature?.overMinutes ?? 10,
+    };
+    this.teardowns.push(async () => {
+      await this.http.post(APP_SETTINGS_PATH, { fallingTemperature: priorFalling });
+    });
+    await this.http.post(APP_SETTINGS_PATH, { fallingTemperature: seeded });
     return seeded;
   }
 

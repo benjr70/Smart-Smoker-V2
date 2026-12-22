@@ -696,6 +696,7 @@ const untouched = { targetSource: 'default', leadMinutes: null } as const;
 
 const savedSettings: NotificationSettings = {
   chamber: { enabled: true, low: 225, high: 275 },
+  fallingTemperature: { enabled: true, dropDegrees: 15, overMinutes: 20 },
   probeTarget: {
     enabled: true,
     probes: [
@@ -716,6 +717,7 @@ const savedSettings: NotificationSettings = {
  */
 const savedSettingsBody = {
   chamber: { enabled: true, low: 225, high: 275 },
+  fallingTemperature: { enabled: true, dropDegrees: 15, overMinutes: 20 },
   probeTarget: {
     enabled: true,
     probes: [
@@ -796,6 +798,7 @@ describe('notifications client — settings', () => {
       path: 'appSettings',
       body: {
         chamber: { enabled: true, low: 225, high: 275 },
+        fallingTemperature: { enabled: false, dropDegrees: 10, overMinutes: 10 },
         probeTarget: {
           enabled: false,
           probes: [
@@ -830,6 +833,7 @@ describe('notifications client — settings', () => {
       path: 'appSettings',
       body: {
         chamber: { enabled: false, low: 225, high: 275 },
+        fallingTemperature: { enabled: false, dropDegrees: 10, overMinutes: 10 },
         probeTarget: {
           enabled: true,
           probes: [
@@ -860,6 +864,7 @@ describe('notifications client — settings', () => {
 
     await expect(client.notifications.getSettings()).resolves.toEqual({
       chamber: { enabled: true, low: 200, high: 300 },
+      fallingTemperature: { enabled: false, dropDegrees: 10, overMinutes: 10 },
       probeTarget: {
         enabled: true,
         probes: [
@@ -871,6 +876,42 @@ describe('notifications client — settings', () => {
       smokeComplete: { enabled: false },
       headsUp: { enabled: false },
       targetPresets: { beef: 203, pork: 195, poultry: 165, wrapTemp: 165 },
+    });
+  });
+
+  /**
+   * The Falling Temperature alert's own block. An installation whose document
+   * predates it reads the shipped sensitivity with the alert off, so the card
+   * renders two fields rather than two empty boxes.
+   */
+  describe('the Falling Temperature block', () => {
+    test('reads the shipped sensitivity, switched off, for a document stored before it existed', async () => {
+      const backend = createFakeBackend({
+        appSettings: { settings: { chamber: { enabled: true, low: 225, high: 275 } } },
+      });
+      const client = createApiClient(backend);
+
+      const result = await client.notifications.getSettings();
+
+      expect(result?.fallingTemperature).toEqual({
+        enabled: false,
+        dropDegrees: 10,
+        overMinutes: 10,
+      });
+    });
+
+    test('round-trips a sensitivity the settings page saved', async () => {
+      const backend = createFakeBackend();
+      const client = createApiClient(backend);
+
+      await client.notifications.saveSettings({
+        ...savedSettings,
+        fallingTemperature: { enabled: true, dropDegrees: 25, overMinutes: 45 },
+      });
+
+      await expect(client.notifications.getSettings()).resolves.toMatchObject({
+        fallingTemperature: { enabled: true, dropDegrees: 25, overMinutes: 45 },
+      });
     });
   });
 

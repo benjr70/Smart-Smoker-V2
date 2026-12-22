@@ -20,6 +20,9 @@ import { CookStamp, defaultStamps } from './stamp-catalogue';
 /** The probe rows a deployment that has configured nothing reads back as. */
 const DEFAULT_PROBE_TARGET_BLOCK = DEFAULT_APPLICATION_SETTINGS.probeTarget;
 
+/** The Falling Temperature alert as a deployment that has configured nothing has it. */
+const FALLING_TEMPERATURE_OFF = DEFAULT_APPLICATION_SETTINGS.fallingTemperature;
+
 /** The Smoke Complete alert as a deployment that has configured nothing has it. */
 const SMOKE_COMPLETE_OFF = DEFAULT_APPLICATION_SETTINGS.smokeComplete;
 
@@ -191,6 +194,7 @@ describe('AppSettingsService', () => {
     it('answers with the documented defaults rather than an error', async () => {
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: false, low: 225, high: 275 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -226,6 +230,7 @@ describe('AppSettingsService', () => {
 
       expect(await mongooseShaped.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 300 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -676,6 +681,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 250 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -698,6 +704,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: false, low: 225, high: 275 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -757,6 +764,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 250 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -821,6 +829,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 250 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -847,6 +856,47 @@ describe('AppSettingsService', () => {
         enabled: false,
         driftAlert: false,
         driftMin: 45,
+      });
+    });
+  });
+
+  describe('the Falling Temperature alert', () => {
+    // Off at the shipped sensitivity, like every other alert: an installation
+    // whose document predates the block has not asked to be told that its
+    // chamber is on the way down.
+    it('reads as off, 10°F over 10 minutes, until somebody configures it', async () => {
+      expect((await service.getSettings()).fallingTemperature).toEqual({
+        enabled: false,
+        dropDegrees: 10,
+        overMinutes: 10,
+      });
+    });
+
+    it('reads back the sensitivity that was saved', async () => {
+      await service.saveSettings({
+        fallingTemperature: { enabled: true, dropDegrees: 25, overMinutes: 45 },
+      });
+
+      expect((await service.getSettings()).fallingTemperature).toEqual({
+        enabled: true,
+        dropDegrees: 25,
+        overMinutes: 45,
+      });
+    });
+
+    // The whole notifications card is saved on leaving the settings page, so
+    // this block travels beside the chamber range rather than instead of it.
+    it('survives a save from another card', async () => {
+      await service.saveSettings({
+        fallingTemperature: { enabled: true, dropDegrees: 15, overMinutes: 20 },
+      });
+
+      await service.saveSettings({ autoStop: { idleHours: 12 } });
+
+      expect((await service.getSettings()).fallingTemperature).toEqual({
+        enabled: true,
+        dropDegrees: 15,
+        overMinutes: 20,
       });
     });
   });
@@ -913,6 +963,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 250 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -935,6 +986,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 250 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -967,6 +1019,7 @@ describe('AppSettingsService', () => {
 
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: true, low: 200, high: 250 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
@@ -998,6 +1051,7 @@ describe('AppSettingsService', () => {
       expect(legacy.all()[0]).not.toHaveProperty('settings');
       expect(await service.getSettings()).toEqual({
         chamber: { enabled: false, low: 225, high: 275 },
+        fallingTemperature: FALLING_TEMPERATURE_OFF,
         probeTarget: DEFAULT_PROBE_TARGET_BLOCK,
         smokeComplete: SMOKE_COMPLETE_OFF,
         headsUp: HEADS_UP_OFF,
